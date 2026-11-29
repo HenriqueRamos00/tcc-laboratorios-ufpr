@@ -1,3 +1,4 @@
+import { NgClass } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, ValidationErrors, ValidatorFn, Validators } from '@angular/forms';
@@ -31,7 +32,7 @@ const matchingPasswordsValidator: ValidatorFn = (group): ValidationErrors | null
 @Component({
   selector: 'app-password-recovery',
   standalone: true,
-  imports: [ReactiveFormsModule, MatButtonModule, MatIconModule, RouterLink, LogoComponent],
+  imports: [NgClass, ReactiveFormsModule, MatButtonModule, MatIconModule, RouterLink, LogoComponent],
   templateUrl: './password-recovery.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
