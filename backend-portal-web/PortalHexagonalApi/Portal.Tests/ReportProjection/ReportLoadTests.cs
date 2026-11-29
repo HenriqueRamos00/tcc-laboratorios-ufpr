@@ -1,5 +1,3 @@
-using System.Text.Json;
-
 using Microsoft.Extensions.Caching.Memory;
 
 using Portal.Adapters.AutoLab;
@@ -8,9 +6,13 @@ using Portal.Adapters.LabResults;
 using Portal.Adapters.PortalStore;
 using Portal.Adapters.ReportDocuments;
 using Portal.Application.LabResults;
+using Portal.Application.LabResults.Exceptions;
+using Portal.Application.Paging;
 using Portal.Application.ReportDocuments;
 using Portal.Application.ReportProjection;
+using Portal.Application.ReportProjection.Exceptions;
 using Portal.Application.Visibility;
+using Portal.Domain.LabResults;
 using Portal.Tests.AutoLab;
 using Portal.Tests.Nameplate;
 using Portal.Tests.ReportDocuments;
@@ -31,8 +33,8 @@ public sealed class ReportLoadTests : IDisposable
 
     private readonly AutoLabTestDatabase _autoLab = new();
     private readonly ProjectionTestStore _store = new();
-    private readonly ReportLoadInProgress _inProgress = new();
-    private readonly RecordedChannel _channel = new();
+    private readonly EquipmentRefreshQueue _queue = new();
+    private readonly RecordedNotifier _notifier = new();
     private readonly MovableTime _time = new(new DateTimeOffset(2026, 11, 10, 12, 0, 0, TimeSpan.Zero));
 
     public ReportLoadTests()
@@ -70,7 +72,7 @@ public sealed class ReportLoadTests : IDisposable
     [Fact]
     public async Task TheDailyRoundReadsOnlyTheActiveCompanyAndProjectsEveryEquipmentOfIt()
     {
-        ReportLoadResult result = await Load().RunDailyAsync(CancellationToken.None);
+        ReportLoadResult result = await DailyAsync();
 
         Assert.True(result.Success);
         Assert.Equal((2, 0, 3), (result.ReportsRead, result.ReportsUnreadable, result.EquipmentUpdated));
@@ -102,9 +104,9 @@ public sealed class ReportLoadTests : IDisposable
     [Fact]
     public async Task AFileAlreadyReadIsNeverReadAgain()
     {
-        await Load().RunDailyAsync(CancellationToken.None);
+        await DailyAsync();
 
-        ReportLoadResult again = await Load().RunDailyAsync(CancellationToken.None);
+        ReportLoadResult again = await DailyAsync();
 
         Assert.Equal(0, again.ReportsRead);
         Assert.Equal(2, FilesRead());
@@ -114,7 +116,7 @@ public sealed class ReportLoadTests : IDisposable
     [Fact]
     public async Task TheNextRoundReadsOnlyWhatWasIssuedSinceTheLastOneWithOneDayOfSlack()
     {
-        await Load().RunDailyAsync(CancellationToken.None);
+        await DailyAsync();
 
         _autoLab.AddReportIssue(
             "LACTEC-00010/2026",
@@ -129,7 +131,7 @@ public sealed class ReportLoadTests : IDisposable
             _autoLab.AddFile("antigo.pdf", SyntheticReportPdf.Of("NORMAL", null, gasFill: CellFill.Green)),
             published: new DateTime(2026, 9, 1));
 
-        ReportLoadResult result = await Load().RunDailyAsync(CancellationToken.None);
+        ReportLoadResult result = await DailyAsync();
 
         Assert.Equal(2, result.ReportsRead);
         Assert.Equal(
@@ -141,10 +143,10 @@ public sealed class ReportLoadTests : IDisposable
     [Fact]
     public async Task ACompanyActivatedLaterGetsItsWholeHistoryWhileTheOthersStayIncremental()
     {
-        await Load().RunDailyAsync(CancellationToken.None);
+        await DailyAsync();
         _store.Activate(TestCompanies.DistributorCnpj);
 
-        ReportLoadResult result = await Load().RunDailyAsync(CancellationToken.None);
+        ReportLoadResult result = await DailyAsync();
 
         Assert.Equal(1, result.ReportsRead);
         Assert.Equal(3, FilesRead());
@@ -159,13 +161,13 @@ public sealed class ReportLoadTests : IDisposable
     {
         ReportLoadOptions oneAtATime = Options(maxPdfsPerRun: 1);
 
-        ReportLoadResult first = await Load(oneAtATime).RunDailyAsync(CancellationToken.None);
+        ReportLoadResult first = await DailyAsync(oneAtATime);
 
         Assert.Equal(1, first.ReportsRead);
         Assert.Equal([("571289", "nao-conforme")], _store.Statuses().Select(row => (row.EquipmentKey, row.OverallStatus)));
         Assert.Equal(new DateTime(2026, 9, 24), _store.ScopeOf(TestCompanies.EnergyCnpj).ProcessedUntilIssueDate);
 
-        ReportLoadResult second = await Load(oneAtATime).RunDailyAsync(CancellationToken.None);
+        ReportLoadResult second = await DailyAsync(oneAtATime);
 
         Assert.Equal(1, second.ReportsRead);
         Assert.Equal(2, FilesRead());
@@ -177,7 +179,7 @@ public sealed class ReportLoadTests : IDisposable
     [Fact]
     public async Task TheReportsComeInBatchesAndEveryBatchIsFollowed()
     {
-        ReportLoadResult result = await Load(Options(batchSize: 1)).RunDailyAsync(CancellationToken.None);
+        ReportLoadResult result = await DailyAsync(Options(batchSize: 1));
 
         Assert.Equal(2, result.ReportsRead);
         Assert.Equal(3, _autoLab.Commands.Count(command =>
@@ -192,27 +194,27 @@ public sealed class ReportLoadTests : IDisposable
             _autoLab.AddFile("corrompido.pdf", [.. "corrompido"u8]),
             published: new DateTime(2026, 9, 24, 12, 0, 0));
 
-        ReportLoadResult first = await Load().RunDailyAsync(CancellationToken.None);
+        ReportLoadResult first = await DailyAsync();
 
         Assert.True(first.Success);
         Assert.Equal((3, 1), (first.ReportsRead, first.ReportsUnreadable));
         Assert.Equal(("ilegivel", 1), Unreadable());
         Assert.Equal(2, _store.Readings().Count(row => row.Outcome == "extraido"));
 
-        await Load().RunDailyAsync(CancellationToken.None);
+        await DailyAsync();
         Assert.Equal(("ilegivel", 1), Unreadable());
 
         _time.Advance(TimeSpan.FromDays(1));
-        await Load().RunDailyAsync(CancellationToken.None);
+        await DailyAsync();
         Assert.Equal(("ilegivel", 2), Unreadable());
 
         _time.Advance(TimeSpan.FromDays(5));
-        await Load().RunDailyAsync(CancellationToken.None);
+        await DailyAsync();
         Assert.Equal(("ilegivel", 3), Unreadable());
 
         int filesRead = FilesRead();
         _time.Advance(TimeSpan.FromDays(1));
-        ReportLoadResult afterTheLimit = await Load().RunDailyAsync(CancellationToken.None);
+        ReportLoadResult afterTheLimit = await DailyAsync();
 
         Assert.Equal(0, afterTheLimit.ReportsRead);
         Assert.Equal(("ilegivel", 3), Unreadable());
@@ -220,51 +222,17 @@ public sealed class ReportLoadTests : IDisposable
     }
 
     [Fact]
-    public async Task WhoAsksDuringARoundBecomesInterestedAndNoOtherRoundIsOpened()
+    public async Task TheRefreshOfOneEquipmentReadsItInsideTheScopeOfWhoAsked()
     {
-        Assert.True(_inProgress.TryStart());
-
-        ReportLoadResult daily = await Load().RunDailyAsync(CancellationToken.None);
-        ReportLoadResult manual = await Load().RefreshEquipmentAsync(
-            TestCompanies.ScopeOf(TestCompanies.Distributor), "DX-1", "42", CancellationToken.None);
-        ReportLoadResult repeated = await Load().RefreshEquipmentAsync(
-            TestCompanies.ScopeOf(TestCompanies.Distributor), "DX-1", "42", CancellationToken.None);
-
-        Assert.True(daily.AlreadyRunning);
-        Assert.True(manual.AlreadyRunning);
-        Assert.True(repeated.AlreadyRunning);
-        Assert.Equal(0, FilesRead());
-        Assert.Empty(_channel.Published);
-
-        _inProgress.Finish();
-        ReportLoadResult round = await Load().RunDailyAsync(CancellationToken.None);
-
-        Assert.False(round.AlreadyRunning);
-        Assert.Equal(3, round.ReportsRead);
-        Assert.Contains(_store.Statuses(), row => row.EquipmentKey == "DX-1" && row.OverallStatus == "alerta");
-
-        (string name, string data, string[] users) = Assert.Single(_channel.Published);
-        Assert.Equal("carga.concluida", name);
-        Assert.Equal(["42"], users);
-        using JsonDocument notice = JsonDocument.Parse(data);
-        Assert.Equal("success", notice.RootElement.GetProperty("status").GetString());
-        Assert.Equal(3, notice.RootElement.GetProperty("reportsRead").GetInt32());
-        Assert.True(_inProgress.TryStart());
-    }
-
-    [Fact]
-    public async Task TheManualRefreshReadsOneEquipmentInsideTheScopeOfWhoAsked()
-    {
-        ReportLoadResult outside = await Load().RefreshEquipmentAsync(
-            TestCompanies.ScopeOf(TestCompanies.Energy), "DX-1", "42", CancellationToken.None);
+        ReportLoadResult outside = await RefreshAsync(TestCompanies.ScopeOf(TestCompanies.Energy), "DX-1", "42");
 
         Assert.Equal((0, 0), (outside.ReportsRead, outside.EquipmentUpdated));
         Assert.Equal(0, FilesRead());
         Assert.Empty(_store.Statuses());
         Assert.Empty(_store.Readings());
+        Assert.Equal(new RefreshedEquipment("DX-1", null, Failed: true, "42", ""), Assert.Single(_notifier.Refreshed));
 
-        ReportLoadResult inside = await Load().RefreshEquipmentAsync(
-            TestCompanies.ScopeOf(TestCompanies.Distributor), "DX-1", "77", CancellationToken.None);
+        ReportLoadResult inside = await RefreshAsync(TestCompanies.ScopeOf(TestCompanies.Distributor), "DX-1", "77");
 
         Assert.Equal((1, 1), (inside.ReportsRead, inside.EquipmentUpdated));
         Assert.Equal(1, FilesRead());
@@ -272,134 +240,478 @@ public sealed class ReportLoadTests : IDisposable
         Assert.Equal(
             ("DX-1", TestCompanies.DistributorCnpj, "alerta", "Atenção"),
             (status.EquipmentKey, status.Cnpj, status.OverallStatus, status.ChromatographyLabel));
-        Assert.Equal(["42", "77"], _channel.Published.SelectMany(published => published.UserKeys));
+        Assert.Equal(
+            new RefreshedEquipment("DX-1", OverallStatus.Warning, Failed: false, "77", TestCompanies.DistributorCnpj),
+            _notifier.Refreshed[1]);
+        Assert.Empty(_notifier.Ended);
     }
 
     [Fact]
-    public async Task AnEquipmentWithoutSignedReportIsProjectedAsWithoutReportByTheManualRefresh()
+    public async Task TheNoticeCarriesTheStatusTheEquipmentHadBeforeAndTheOneItHasNow()
     {
-        ReportLoadResult result = await Load().RefreshEquipmentAsync(
-            TestCompanies.ScopeOf(TestCompanies.Energy), "TR-3", "42", CancellationToken.None);
+        CompanyScope scope = TestCompanies.ScopeOf(TestCompanies.Energy);
+
+        await RefreshAsync(scope, "TR-2", "42");
+
+        EquipmentRefreshedNotice first = Assert.Single(_notifier.Notices);
+        Assert.Null(first.Previous);
+        Assert.Equal(OverallStatus.Normal, first.Status?.Overall);
+        Assert.False(first.Failed);
+
+        _autoLab.AddTestRow("04/2026-001", "TR-2", TestCompanies.Energy, new DateTime(2026, 10, 1), "LACTEC-00040/2026");
+        _autoLab.AddReportIssue(
+            "LACTEC-00040/2026",
+            _autoLab.AddFile("piorou.pdf", SyntheticReportPdf.Of("Descarga elétrica", null, gasFill: CellFill.Red)),
+            published: new DateTime(2026, 10, 2));
+
+        await RefreshAsync(scope, "TR-2", "42");
+
+        EquipmentRefreshedNotice changed = _notifier.Notices[1];
+        Assert.Equal(OverallStatus.Normal, changed.Previous);
+        Assert.Equal(OverallStatus.NonConforming, changed.Status?.Overall);
+        Assert.Equal(new DateTime(2026, 10, 2), changed.Status?.LastReportDate);
+        Assert.False(changed.Failed);
+
+        await RefreshAsync(scope, "TR-2", "42");
+
+        EquipmentRefreshedNotice same = _notifier.Notices[2];
+        Assert.Equal(OverallStatus.NonConforming, same.Previous);
+        Assert.Equal(OverallStatus.NonConforming, same.Status?.Overall);
+    }
+
+    [Fact]
+    public async Task AFailedEquipmentIsToldWithoutAnyStatusBeforeOrNowAndKeepsWhatItHad()
+    {
+        CompanyScope scope = TestCompanies.ScopeOf(TestCompanies.Energy);
+
+        await RefreshAsync(scope, "TR-2", "42");
+
+        Load().RequestEquipment(scope, "TR-2", "42");
+        await ServeAllAsync(failingAt: "TR-2");
+        Load().RequestEquipment(scope, "571289", "42");
+        await ServeAllAsync(failingAt: "571289");
+
+        Assert.Equal(["TR-2", "TR-2", "571289"], _notifier.Notices.Select(notice => notice.EquipmentKey));
+        Assert.All(_notifier.Notices.Skip(1), notice =>
+        {
+            Assert.True(notice.Failed);
+            Assert.Null(notice.Previous);
+            Assert.Null(notice.Status);
+        });
+        Assert.Equal(("TR-2", "normal"), _store.Statuses().Select(row => (row.EquipmentKey, row.OverallStatus)).Single());
+    }
+
+    [Fact]
+    public async Task WhatAlreadyHadItsStatusWhenServedIsToldWithoutAnyChange()
+    {
+        CompanyScope scope = TestCompanies.ScopeOf(TestCompanies.Energy);
+
+        await RefreshAsync(scope, "TR-2", "77");
+        _store.ForgetStatuses(TestCompanies.EnergyCnpj);
+        await Load().RequestVisibleAsync(scope, ["TR-2"], "42", CancellationToken.None);
+        await _store.Store().SaveStatusesAsync(
+            TestCompanies.EnergyCnpj,
+            [_notifier.Notices[0].Status!],
+            CancellationToken.None);
+        await ServeAllAsync();
+
+        Assert.Equal(1, FilesRead());
+        Assert.Equal(
+            [((OverallStatus?)null, OverallStatus.Normal), (OverallStatus.Normal, OverallStatus.Normal)],
+            _notifier.Notices.Select(notice => (notice.Previous, notice.Status!.Overall)));
+    }
+
+    [Fact]
+    public async Task AnEquipmentWithoutSignedReportIsProjectedAsWithoutReportByTheRefresh()
+    {
+        ReportLoadResult result = await RefreshAsync(TestCompanies.ScopeOf(TestCompanies.Energy), "TR-3", "42");
 
         Assert.Equal((0, 1), (result.ReportsRead, result.EquipmentUpdated));
         Assert.Equal(("TR-3", "sem-laudo"), _store.Statuses().Select(row => (row.EquipmentKey, row.OverallStatus)).Single());
+        Assert.Equal(OverallStatus.NoReport, Assert.Single(_notifier.Refreshed).Overall);
     }
 
     [Fact]
-    public async Task TheBatchOfVisibleEquipmentIsServedInsideTheScopeOfWhoAsked()
+    public async Task TheVisibleEquipmentIsServedOneByOneInsideTheScopeOfWhoAsked()
     {
-        ReportLoadAcceptance accepted = await Load().RequestEquipmentAsync(
+        IReadOnlyList<string> pending = await Load().RequestVisibleAsync(
             TestCompanies.ScopeOf(TestCompanies.Energy), ["571289", " DX-1 ", "571289", " "], "42", CancellationToken.None);
 
-        Assert.Equal(new ReportLoadAcceptance(2, AlreadyRunning: false), accepted);
+        Assert.Equal(["571289", "DX-1"], pending);
+        Assert.Equal(["571289", "DX-1"], _queue.Waiting);
         Assert.Equal(0, FilesRead());
-        Assert.Empty(_channel.Published);
+        Assert.Empty(_notifier.Refreshed);
 
-        ReportLoadResult served = await Load().ServeRequestsAsync(CancellationToken.None);
+        List<ReportLoadResult> served = await ServeAllAsync();
 
-        Assert.True(served.Success);
-        Assert.Equal((1, 1), (served.ReportsRead, served.EquipmentUpdated));
+        Assert.Equal(2, served.Count);
         Assert.Equal(1, FilesRead());
         Assert.Equal(
             [("571289", TestCompanies.EnergyCnpj, "nao-conforme")],
             _store.Statuses().Select(row => (row.EquipmentKey, row.Cnpj, row.OverallStatus)));
-        Assert.Equal(["42"], Assert.Single(_channel.Published).UserKeys);
+        Assert.Equal(
+            [
+                new RefreshedEquipment("571289", OverallStatus.NonConforming, Failed: false, "42", TestCompanies.EnergyCnpj),
+                new RefreshedEquipment("DX-1", null, Failed: true, "42", "")
+            ],
+            _notifier.Refreshed);
+        Assert.Empty(_notifier.Ended);
+        Assert.False(_queue.IsOccupied);
     }
 
     [Fact]
-    public async Task ARepeatedBatchDoesNotRepeatTheWork()
+    public async Task ARepeatedPageDoesNotRepeatTheWork()
     {
         CompanyScope scope = TestCompanies.ScopeOf(TestCompanies.Energy);
 
-        await Load().RequestEquipmentAsync(scope, ["571289", "TR-2"], "42", CancellationToken.None);
-        ReportLoadAcceptance repeated = await Load().RequestEquipmentAsync(
+        await Load().RequestVisibleAsync(scope, ["571289", "TR-2"], "42", CancellationToken.None);
+        IReadOnlyList<string> repeated = await Load().RequestVisibleAsync(
             scope, ["571289", "TR-2"], "77", CancellationToken.None);
 
-        Assert.Equal(2, repeated.Accepted);
+        Assert.Equal(["571289", "TR-2"], repeated);
+        Assert.Equal(["571289", "TR-2"], _queue.Waiting);
 
-        ReportLoadResult served = await Load().ServeRequestsAsync(CancellationToken.None);
+        List<ReportLoadResult> served = await ServeAllAsync();
 
-        Assert.Equal((2, 2), (served.ReportsRead, served.EquipmentUpdated));
-        Assert.Equal(["42", "77"], Assert.Single(_channel.Published).UserKeys);
+        Assert.Equal(2, served.Count);
+        Assert.Equal(2, served.Sum(result => result.ReportsRead));
+        Assert.All(_notifier.Refreshed, refreshed => Assert.Equal("42,77", refreshed.UserKeys));
 
+        Assert.Empty(await Load().RequestVisibleAsync(scope, ["571289", "TR-2"], "42", CancellationToken.None));
+        Assert.Empty(_queue.Waiting);
+
+        _queue.EnqueueFirst("42", scope, ["571289"], onlyIfMissing: true);
         int commands = _autoLab.Commands.Count;
-        ReportLoadAcceptance afterwards = await Load().RequestEquipmentAsync(
-            scope, ["571289", "TR-2"], "42", CancellationToken.None);
-
-        Assert.Equal(ReportLoadAcceptance.Nothing, afterwards);
-        Assert.Empty(_inProgress.TakeRequests());
-        Assert.Empty(_inProgress.HarvestInterested());
-
-        _inProgress.Enqueue("42", [new EquipmentRefreshRequest(scope, "571289", OnlyIfMissing: true)], []);
-        ReportLoadResult again = await Load().ServeRequestsAsync(CancellationToken.None);
+        ReportLoadResult again = Assert.Single(await ServeAllAsync());
 
         Assert.Equal((0, 0), (again.ReportsRead, again.EquipmentUpdated));
         Assert.Equal(commands, _autoLab.Commands.Count);
         Assert.Equal(2, FilesRead());
+        Assert.Equal(OverallStatus.NonConforming, _notifier.Refreshed[^1].Overall);
     }
 
     [Fact]
-    public async Task TheRestOfTheClientAskedDuringARoundBecomesInterestedAndIsServedByTheSameSlot()
+    public async Task TheGeneralRefreshFirstTakesOnlyTheKeysInTheOrderOfTheListAndThenReadsOneByOne()
     {
-        CompanyScope scope = TestCompanies.ScopeOf(TestCompanies.Distributor);
+        CompanyScope scope = TestCompanies.ScopeOf(TestCompanies.Energy);
 
-        Assert.True(_inProgress.TryStart());
+        RefreshProgress accepted = await Load().RequestAllAsync(scope, "42", CancellationToken.None);
 
-        ReportLoadAcceptance accepted = Load().RequestCompanies(scope, "42");
-        ReportLoadAcceptance repeated = Load().RequestCompanies(scope, "42");
-        ReportLoadResult refused = await Load().ServeRequestsAsync(CancellationToken.None);
-
-        Assert.Equal(new ReportLoadAcceptance(1, AlreadyRunning: true), accepted);
-        Assert.Equal(new ReportLoadAcceptance(1, AlreadyRunning: true), repeated);
-        Assert.True(refused.AlreadyRunning);
+        Assert.Equal(new RefreshProgress(true, 0, 3), accepted);
+        Assert.Equal(["TR-3", "TR-2", "571289"], _queue.Waiting);
         Assert.Equal(0, FilesRead());
-        Assert.Empty(_channel.Published);
+        Assert.Empty(_notifier.Refreshed);
+        Assert.Equal(accepted, Load().ProgressOf("42"));
+        Assert.Equal(RefreshProgress.Idle, Load().ProgressOf("77"));
 
-        _inProgress.Finish();
-        ReportLoadResult served = await Load().ServeRequestsAsync(CancellationToken.None);
+        List<ReportLoadResult> served = await ServeAllAsync();
 
-        Assert.True(served.Success);
-        Assert.Equal((1, 1), (served.ReportsRead, served.EquipmentUpdated));
-        Assert.Equal(1, FilesRead());
+        Assert.Equal(3, served.Count);
+        Assert.Equal(2, FilesRead());
+        Assert.Equal(["TR-3", "TR-2", "571289"], _notifier.Refreshed.Select(refreshed => refreshed.EquipmentKey));
+        Assert.All(_notifier.Refreshed, refreshed =>
+            Assert.Equal((false, TestCompanies.EnergyCnpj), (refreshed.Failed, refreshed.Cnpjs)));
         Assert.Equal(
-            [("DX-1", TestCompanies.DistributorCnpj, "alerta")],
-            _store.Statuses().Select(row => (row.EquipmentKey, row.Cnpj, row.OverallStatus)));
-        Assert.Equal(["42"], Assert.Single(_channel.Published).UserKeys);
-        Assert.False(_inProgress.IsRunning);
+            [("42", new RefreshProgress(true, 1, 3)), ("42", new RefreshProgress(true, 2, 3))],
+            _notifier.Progress);
+
+        (string userKey, LoadFinishedNotice notice) = Assert.Single(_notifier.Ended);
+        Assert.Equal("42", userKey);
+        Assert.Equal(
+            new LoadFinishedNotice("success", _time.GetUtcNow().UtcDateTime, 3, 3, 2),
+            notice);
+        Assert.Equal(RefreshProgress.Idle, Load().ProgressOf("42"));
+        Assert.Equal(
+            [("571289", "nao-conforme"), ("TR-2", "normal"), ("TR-3", "sem-laudo")],
+            _store.Statuses().Select(row => (row.EquipmentKey, row.OverallStatus)));
     }
 
     [Fact]
-    public async Task TheRestOfTheClientStopsAtTheCeilingOfCompaniesAndOfPdfs()
+    public async Task TheGeneralRefreshAsksOnlyForWhatHasNoStatusYetAndStartsNoRoundWhenNothingIsMissing()
+    {
+        CompanyScope scope = TestCompanies.ScopeOf(TestCompanies.Energy);
+
+        await RefreshAsync(scope, "571289", "77");
+
+        RefreshProgress accepted = await Load().RequestAllAsync(scope, "42", CancellationToken.None);
+
+        Assert.Equal(new RefreshProgress(true, 0, 2), accepted);
+        Assert.Equal(["TR-3", "TR-2"], _queue.Waiting);
+
+        await ServeAllAsync();
+
+        (string userKey, LoadFinishedNotice notice) = Assert.Single(_notifier.Ended);
+        Assert.Equal(("42", "success", 2, 2), (userKey, notice.Status, notice.Done, notice.Total));
+
+        int files = FilesRead();
+
+        RefreshProgress nothing = await Load().RequestAllAsync(scope, "42", CancellationToken.None);
+
+        Assert.Equal(RefreshProgress.Idle, nothing);
+        Assert.Empty(_queue.Waiting);
+        Assert.Equal(RefreshProgress.Idle, Load().ProgressOf("42"));
+        Assert.Empty(await ServeAllAsync());
+        Assert.Equal(files, FilesRead());
+        Assert.Single(_notifier.Ended);
+        Assert.Equal(3, _notifier.Refreshed.Count);
+    }
+
+    [Fact]
+    public async Task WhatGotItsStatusWhileWaitingInTheGeneralRefreshIsNotAskedToTheSourceAgain()
+    {
+        CompanyScope scope = TestCompanies.ScopeOf(TestCompanies.Energy);
+
+        EquipmentRefreshQueue another = new();
+
+        await Load().RequestAllAsync(scope, "42", CancellationToken.None);
+        Load(queue: another).RequestEquipment(scope, "TR-3", "77");
+        Assert.NotNull(await Load(queue: another).ServeNextAsync(CancellationToken.None));
+
+        int commands = _autoLab.Commands.Count;
+
+        Assert.NotNull(await Load().ServeNextAsync(CancellationToken.None));
+
+        Assert.Equal(commands, _autoLab.Commands.Count);
+        Assert.Equal(
+            new RefreshedEquipment("TR-3", OverallStatus.NoReport, Failed: false, "42", TestCompanies.EnergyCnpj),
+            _notifier.Refreshed[^1]);
+        Assert.Equal(new RefreshProgress(true, 1, 3), Load().ProgressOf("42"));
+        Assert.Equal(["TR-2", "571289"], _queue.Waiting);
+    }
+
+    [Fact]
+    public async Task AFullQueueRefusesWhoWouldGetNothingAndCountsOnlyWhatEntered()
+    {
+        CompanyScope scope = TestCompanies.ScopeOf(TestCompanies.Energy);
+        EquipmentRefreshQueue small = new(capacity: 2);
+
+        RefreshProgress partial = await Load(queue: small).RequestAllAsync(scope, "42", CancellationToken.None);
+
+        Assert.Equal(new RefreshProgress(true, 0, 2), partial);
+        Assert.Equal(["TR-3", "TR-2"], small.Waiting);
+        Assert.Equal(partial, await Load(queue: small).RequestAllAsync(scope, "42", CancellationToken.None));
+
+        await Assert.ThrowsAsync<EquipmentRefreshQueueFullException>(() => Load(queue: small)
+            .RequestVisibleAsync(scope, ["571289"], "77", CancellationToken.None));
+        Assert.Throws<EquipmentRefreshQueueFullException>(() => Load(queue: small)
+            .RequestEquipment(scope, "571289", "77"));
+        await Assert.ThrowsAsync<EquipmentRefreshQueueFullException>(() => Load(queue: small)
+            .RequestAllAsync(TestCompanies.ScopeOf(TestCompanies.Distributor), "77", CancellationToken.None));
+
+        Assert.Equal(["TR-2"], await Load(queue: small)
+            .RequestVisibleAsync(scope, ["TR-2", "571289"], "77", CancellationToken.None));
+        Assert.Equal(["TR-2", "TR-3"], small.Waiting);
+        Assert.Equal(RefreshProgress.Idle, small.ProgressOf("77"));
+        Assert.Equal(0, FilesRead());
+    }
+
+    [Fact]
+    public async Task APageAskedInTheMiddleOfTheGeneralRefreshJumpsTheQueueWithoutInterruptingIt()
+    {
+        CompanyScope scope = TestCompanies.ScopeOf(TestCompanies.Energy);
+
+        await Load().RequestAllAsync(scope, "42", CancellationToken.None);
+        Assert.NotNull(await Load().ServeNextAsync(CancellationToken.None));
+
+        IReadOnlyList<string> page = await Load().RequestVisibleAsync(
+            scope, ["571289", "TR-3"], "42", CancellationToken.None);
+        IReadOnlyList<string> ofAnother = await Load().RequestVisibleAsync(
+            scope, ["571289"], "77", CancellationToken.None);
+
+        Assert.Equal(["571289"], page);
+        Assert.Equal(["571289"], ofAnother);
+        Assert.Equal(["571289", "TR-2"], _queue.Waiting);
+        Assert.Equal(new RefreshProgress(true, 1, 3), Load().ProgressOf("42"));
+        Assert.Empty(_notifier.Ended);
+
+        await ServeAllAsync();
+
+        Assert.Equal(["TR-3", "571289", "TR-2"], _notifier.Refreshed.Select(refreshed => refreshed.EquipmentKey));
+        Assert.Equal("42,77", _notifier.Refreshed[1].UserKeys);
+        Assert.Equal(2, FilesRead());
+
+        (string userKey, LoadFinishedNotice notice) = Assert.Single(_notifier.Ended);
+        Assert.Equal(("42", "success", 3, 3), (userKey, notice.Status, notice.Done, notice.Total));
+    }
+
+    [Fact]
+    public async Task TheGeneralRefreshStopsAtTheCeilingOfCompaniesAndOfEquipment()
     {
         CompanyScope both = TestCompanies.ScopeOf(TestCompanies.Energy, TestCompanies.Distributor);
-        ReportLoadOptions options = Options();
-        options.MaxCompaniesPerRefresh = 1;
-        options.MaxPdfsPerRefresh = 1;
+        ReportLoadOptions oneCompany = Options();
+        oneCompany.MaxCompaniesPerRefresh = 1;
+        ReportLoadOptions twoEquipment = Options();
+        twoEquipment.MaxEquipmentPerRefresh = 2;
 
-        ReportLoadAcceptance accepted = Load(options).RequestCompanies(both, "42");
+        RefreshProgress ofTheFirstCompany = await Load(oneCompany).RequestAllAsync(both, "42", CancellationToken.None);
 
-        Assert.Equal(1, accepted.Accepted);
-        Assert.Equal([both.Cnpjs[0]], _inProgress.TakeCompanies());
+        Assert.Equal(TestCompanies.DistributorCnpj, both.Cnpjs[0]);
+        Assert.Equal(new RefreshProgress(true, 0, 1), ofTheFirstCompany);
+        Assert.Equal(["DX-1"], _queue.Waiting);
 
-        Load(options).RequestCompanies(TestCompanies.ScopeOf(TestCompanies.Energy), "42");
-        ReportLoadResult served = await Load(options).ServeRequestsAsync(CancellationToken.None);
+        RefreshProgress ofTheMostRecent = await Load(twoEquipment).RequestAllAsync(
+            TestCompanies.ScopeOf(TestCompanies.Energy), "77", CancellationToken.None);
 
-        Assert.Equal(1, served.ReportsRead);
-        Assert.Equal(1, FilesRead());
-        Assert.All(_store.Statuses(), row => Assert.Equal(TestCompanies.EnergyCnpj, row.Cnpj));
+        Assert.Equal(new RefreshProgress(true, 0, 2), ofTheMostRecent);
+        Assert.Equal(["DX-1", "TR-3", "TR-2"], _queue.Waiting);
+        Assert.Equal(RefreshProgress.Idle, await Load().RequestAllAsync(CompanyScope.None, "42", CancellationToken.None));
     }
 
     [Fact]
-    public async Task ACancelledRoundFreesTheSlotAndTellsWhoWasWaitingThatItFailed()
+    public async Task AnEquipmentThatFailsIsToldAsFailedAndTheQueueGoesOn()
     {
-        _inProgress.RegisterInterest("42");
+        CompanyScope scope = TestCompanies.ScopeOf(TestCompanies.Energy);
+
+        await Load().RequestAllAsync(scope, "42", CancellationToken.None);
+
+        List<ReportLoadResult> served = await ServeAllAsync(failingAt: "TR-2");
+
+        Assert.Equal(3, served.Count);
+        Assert.Equal([true, false, true], served.Select(result => result.Success));
+        Assert.Equal(
+            [("TR-3", false), ("TR-2", true), ("571289", false)],
+            _notifier.Refreshed.Select(refreshed => (refreshed.EquipmentKey, refreshed.Failed)));
+        Assert.Null(_notifier.Refreshed[1].Overall);
+        Assert.Equal("42", _notifier.Refreshed[1].UserKeys);
+        Assert.Equal(
+            [("571289", "nao-conforme"), ("TR-3", "sem-laudo")],
+            _store.Statuses().Select(row => (row.EquipmentKey, row.OverallStatus)));
+
+        (string userKey, LoadFinishedNotice notice) = Assert.Single(_notifier.Ended);
+        Assert.Equal(("42", "failure", 3, 3), (userKey, notice.Status, notice.Done, notice.Total));
+        Assert.False(_queue.IsOccupied);
+    }
+
+    [Fact]
+    public async Task OnlyOneEquipmentIsReadAtATimeAndWhoAsksForItMeanwhileOnlyBecomesInterested()
+    {
+        CompanyScope scope = TestCompanies.ScopeOf(TestCompanies.Energy);
+        TaskCompletionSource reading = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        await Load().RequestVisibleAsync(scope, ["571289", "TR-2"], "42", CancellationToken.None);
+
+        Task<ServedWork?> first = Load(labTests: inner => new HeldLabTests(inner, reading, release))
+            .ServeNextAsync(CancellationToken.None);
+        await reading.Task.WaitAsync(TimeSpan.FromSeconds(20));
+
+        Assert.True(_queue.IsOccupied);
+        Assert.Null(await Load().ServeNextAsync(CancellationToken.None));
+        Assert.Equal(["TR-2"], _queue.Waiting);
+
+        Load().RequestEquipment(scope, "571289", "77");
+        IReadOnlyList<string> repeated = await Load().RequestVisibleAsync(scope, ["571289"], "78", CancellationToken.None);
+
+        Assert.Equal(["571289"], repeated);
+        Assert.Equal(["TR-2"], _queue.Waiting);
+        Assert.Empty(_notifier.Refreshed);
+
+        release.SetResult();
+        Assert.NotNull(await first.WaitAsync(TimeSpan.FromSeconds(20)));
+
+        Assert.Equal(
+            new RefreshedEquipment(
+                "571289", OverallStatus.NonConforming, Failed: false, "42,77,78", TestCompanies.EnergyCnpj),
+            Assert.Single(_notifier.Refreshed));
+        Assert.False(_queue.IsOccupied);
+
+        await ServeAllAsync();
+
+        Assert.Equal(["571289", "TR-2"], _notifier.Refreshed.Select(refreshed => refreshed.EquipmentKey));
+        Assert.Equal(2, FilesRead());
+    }
+
+    [Fact]
+    public async Task TheDailyRoundGoesThroughTheSameQueueBehindWhatTheUsersAsked()
+    {
+        Task<ReportLoadResult> daily = Load().RunDailyAsync(CancellationToken.None);
+        await Load().RequestVisibleAsync(
+            TestCompanies.ScopeOf(TestCompanies.Distributor), ["DX-1"], "42", CancellationToken.None);
+
+        ServedWork? first = await Load().ServeNextAsync(CancellationToken.None);
+
+        Assert.False(first?.Daily);
+        Assert.False(daily.IsCompleted);
+        Assert.Equal("DX-1", Assert.Single(_notifier.Refreshed).EquipmentKey);
+
+        ServedWork? second = await Load().ServeNextAsync(CancellationToken.None);
+
+        Assert.True(second?.Daily);
+        Assert.Equal(2, (await daily).ReportsRead);
+        Assert.Same(second?.Result, await daily);
+        Assert.Null(await Load().ServeNextAsync(CancellationToken.None));
+        Assert.Equal(3, FilesRead());
+    }
+
+    [Fact]
+    public async Task TheDailyRoundNeverReadsInParallelAndLetsAPagePassBetweenTwoPdfs()
+    {
+        CompanyScope scope = TestCompanies.ScopeOf(TestCompanies.Distributor);
+        TaskCompletionSource reading = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        Task<ReportLoadResult> daily = Load().RunDailyAsync(CancellationToken.None);
+        bool? dailyWasOverWhenThePageWasServed = null;
+
+        _notifier.OnRefreshed = _ => dailyWasOverWhenThePageWasServed ??= daily.IsCompleted;
+
+        Task<ServedWork?> consumer = Load(source: inner => new HeldSignedReports(inner, reading, release))
+            .ServeNextAsync(CancellationToken.None);
+        await reading.Task.WaitAsync(TimeSpan.FromSeconds(20));
+
+        Assert.True(_queue.IsOccupied);
+
+        await Load().RequestVisibleAsync(scope, ["DX-1"], "42", CancellationToken.None);
+
+        Assert.Null(await Load().ServeNextAsync(CancellationToken.None));
+        Assert.Equal(["DX-1"], _queue.Waiting);
+        Assert.Empty(_notifier.Refreshed);
+
+        release.SetResult();
+        ServedWork? served = await consumer.WaitAsync(TimeSpan.FromSeconds(20));
+
+        Assert.True(served?.Daily);
+        Assert.Equal(2, (await daily).ReportsRead);
+        Assert.Equal("DX-1", Assert.Single(_notifier.Refreshed).EquipmentKey);
+        Assert.False(dailyWasOverWhenThePageWasServed);
+        Assert.Empty(_queue.Waiting);
+        Assert.Equal(3, FilesRead());
+        Assert.Contains(_store.Statuses(), row => row.EquipmentKey == "DX-1" && row.OverallStatus == "alerta");
+    }
+
+    [Fact]
+    public async Task ACancelledConsumerFreesTheSlotAndTellsWhoWasWaitingThatTheEquipmentFailed()
+    {
+        CompanyScope scope = TestCompanies.ScopeOf(TestCompanies.Energy);
+        using CancellationTokenSource stopping = new();
+
+        await Load().RequestAllAsync(scope, "42", CancellationToken.None);
+        Task<ReportLoadResult> daily = Load().RunDailyAsync(CancellationToken.None);
+        await stopping.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Load().ServeNextAsync(stopping.Token));
+
+        Assert.False(_queue.IsOccupied);
+        Assert.Equal(new RefreshedEquipment("TR-3", null, Failed: true, "42", ""), Assert.Single(_notifier.Refreshed));
+        Assert.Equal(["TR-2", "571289"], _queue.Waiting);
+        Assert.Equal(0, FilesRead());
+
+        await ServeAllAsync();
+        await daily;
+
+        Assert.Equal("failure", Assert.Single(_notifier.Ended).Notice.Status);
+    }
+
+    [Fact]
+    public async Task ADailyRoundCancelledInTheMiddleCancelsWhoWasWaitingForIt()
+    {
+        Task<ReportLoadResult> daily = Load().RunDailyAsync(CancellationToken.None);
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            Load().RunDailyAsync(new CancellationToken(canceled: true)));
+            Load().ServeNextAsync(new CancellationToken(canceled: true)));
 
-        Assert.True(_inProgress.TryStart());
-        using JsonDocument notice = JsonDocument.Parse(Assert.Single(_channel.Published).DataJson);
-        Assert.Equal("failure", notice.RootElement.GetProperty("status").GetString());
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => daily);
+        Assert.False(_queue.IsOccupied);
+        Assert.Null(await Load().ServeNextAsync(CancellationToken.None));
     }
 
     [Fact]
@@ -428,7 +740,7 @@ public sealed class ReportLoadTests : IDisposable
 
         Assert.False(await load.IsDueAtStartupAsync(DateTime.UtcNow, pastTheDailyTime: true, CancellationToken.None));
 
-        ReportLoadResult result = await load.RunDailyAsync(CancellationToken.None);
+        ReportLoadResult result = await DailyAsync(store: empty);
 
         Assert.Equal(0, result.ReportsRead);
         Assert.Empty(_autoLab.Commands);
@@ -460,7 +772,7 @@ public sealed class ReportLoadTests : IDisposable
     {
         AddSwitchWithTwoReportsOnOneProtocol();
 
-        ReportLoadResult result = await Load().RunDailyAsync(CancellationToken.None);
+        ReportLoadResult result = await DailyAsync();
 
         Assert.True(result.Success);
         Assert.Equal(
@@ -479,12 +791,11 @@ public sealed class ReportLoadTests : IDisposable
     }
 
     [Fact]
-    public async Task TheManualRefreshReadsEveryReportOfTheProtocolsOfTheEquipment()
+    public async Task TheRefreshOfOneEquipmentReadsEveryReportOfItsProtocols()
     {
         AddSwitchWithTwoReportsOnOneProtocol();
 
-        ReportLoadResult result = await Load().RefreshEquipmentAsync(
-            TestCompanies.ScopeOf(TestCompanies.Energy), "CM-1", "42", CancellationToken.None);
+        ReportLoadResult result = await RefreshAsync(TestCompanies.ScopeOf(TestCompanies.Energy), "CM-1", "42");
 
         Assert.Equal((2, 0, 1), (result.ReportsRead, result.ReportsUnreadable, result.EquipmentUpdated));
         Assert.Equal(
@@ -495,8 +806,7 @@ public sealed class ReportLoadTests : IDisposable
             _store.Statuses().Select(row => (row.EquipmentKey, row.OverallStatus, row.Identification)).Single());
 
         int filesRead = FilesRead();
-        ReportLoadResult again = await Load().RefreshEquipmentAsync(
-            TestCompanies.ScopeOf(TestCompanies.Energy), "CM-1", "42", CancellationToken.None);
+        ReportLoadResult again = await RefreshAsync(TestCompanies.ScopeOf(TestCompanies.Energy), "CM-1", "42");
 
         Assert.Equal(0, again.ReportsRead);
         Assert.Equal(filesRead, FilesRead());
@@ -513,8 +823,7 @@ public sealed class ReportLoadTests : IDisposable
             _autoLab.AddFile("so-pcb.pdf", SyntheticReportPdf.Of(null, null)),
             published: new DateTime(2026, 11, 12));
 
-        ReportLoadResult manual = await Load().RefreshEquipmentAsync(
-            TestCompanies.ScopeOf(TestCompanies.Energy), "PC-1", "42", CancellationToken.None);
+        ReportLoadResult manual = await RefreshAsync(TestCompanies.ScopeOf(TestCompanies.Energy), "PC-1", "42");
 
         Assert.Equal((1, 0, 1), (manual.ReportsRead, manual.ReportsUnreadable, manual.EquipmentUpdated));
         Assert.Equal((OnlyPcb, "sem-secoes"), _store.Readings().Select(row => (row.Identification, row.Outcome)).Single());
@@ -523,7 +832,7 @@ public sealed class ReportLoadTests : IDisposable
         Assert.Null(afterTheRefresh.LastReportDate);
 
         int filesRead = FilesRead();
-        await Load().RunDailyAsync(CancellationToken.None);
+        await DailyAsync();
 
         Assert.Equal(filesRead + 2, FilesRead());
         Assert.Equal("sem-laudo", _store.Statuses().Single(row => row.EquipmentKey == "PC-1").OverallStatus);
@@ -599,23 +908,140 @@ public sealed class ReportLoadTests : IDisposable
         };
     }
 
-    private ReportLoad Load(ReportLoadOptions? options = null, ProjectionTestStore? store = null)
+    private async Task<ReportLoadResult> DailyAsync(ReportLoadOptions? options = null, ProjectionTestStore? store = null)
+    {
+        Task<ReportLoadResult> daily = Load(options, store).RunDailyAsync(CancellationToken.None);
+
+        await ServeAllAsync(options, store);
+
+        return await daily;
+    }
+
+    private async Task<ReportLoadResult> RefreshAsync(CompanyScope scope, string equipmentKey, string userKey)
+    {
+        Assert.Equal([equipmentKey], Load().RequestEquipment(scope, equipmentKey, userKey));
+
+        return Assert.Single(await ServeAllAsync());
+    }
+
+    private async Task<List<ReportLoadResult>> ServeAllAsync(
+        ReportLoadOptions? options = null,
+        ProjectionTestStore? store = null,
+        string? failingAt = null)
+    {
+        List<ReportLoadResult> served = [];
+
+        while (await Load(options, store, failingAt is null ? null : inner => new FailingLabTests(inner, failingAt))
+            .ServeNextAsync(CancellationToken.None) is ServedWork work)
+        {
+            served.Add(work.Result);
+        }
+
+        return served;
+    }
+
+    private ReportLoad Load(
+        ReportLoadOptions? options = null,
+        ProjectionTestStore? store = null,
+        Func<ILabTestRepository, ILabTestRepository>? labTests = null,
+        Func<ISignedReportSource, ISignedReportSource>? source = null,
+        EquipmentRefreshQueue? queue = null)
     {
         AutoLabDbContext context = _autoLab.NewContext();
         AutoLabQueryLimits limits = new();
         AutoLabCompanyRecordsSource records = _autoLab.CompanyRecords(context, limits);
         SqlServerReportProjectionStore projection = (store ?? _store).Store();
+        AutoLabSignedReportSource signed = new(context, records, limits);
+        AutoLabLabTestRepository tests = new(context, records, limits);
 
         return new ReportLoad(
-            _inProgress,
+            queue ?? _queue,
             projection,
-            new AutoLabSignedReportSource(context, records, limits),
-            new AutoLabLabTestRepository(context, records, limits),
+            source is null ? signed : source(signed),
+            labTests is null ? tests : labTests(tests),
             new InMemoryEquipmentNameplateRepository(),
             new EquipmentProjection(projection, Issues(context, records, limits), _time),
-            _channel,
+            _notifier,
             options ?? Options(),
             _time);
+    }
+
+    private sealed class FailingLabTests(ILabTestRepository inner, string failingKey) : ILabTestRepository
+    {
+        public Task<Page<SampleAnalysis>> GetAnalysesAsync(
+            CompanyScope scope, EquipmentSearch? search, PageRequest equipmentPage, CancellationToken cancellationToken) =>
+            inner.GetAnalysesAsync(scope, search, equipmentPage, cancellationToken);
+
+        public Task<IReadOnlyList<string>> GetEquipmentKeysAsync(
+            CompanyScope scope, int top, CancellationToken cancellationToken) =>
+            inner.GetEquipmentKeysAsync(scope, top, cancellationToken);
+
+        public Task<Page<SampleAnalysis>> GetAnalysesOfEquipmentAsync(
+            CompanyScope scope, string equipmentKey, PageRequest reportPage, CancellationToken cancellationToken) =>
+            equipmentKey == failingKey
+                ? throw new LabTestSourceUnavailableException("A consulta ao banco do AutoLAB falhou.")
+                : inner.GetAnalysesOfEquipmentAsync(scope, equipmentKey, reportPage, cancellationToken);
+
+        public Task<SampleAnalysis?> GetAnalysisByProtocolAsync(
+            CompanyScope scope, string protocoloLactec, CancellationToken cancellationToken) =>
+            inner.GetAnalysisByProtocolAsync(scope, protocoloLactec, cancellationToken);
+
+        public Task<IReadOnlyList<ProtocolReport>> GetReportsOfProtocolsAsync(
+            CompanyScope scope, IReadOnlyCollection<string> protocols, CancellationToken cancellationToken) =>
+            inner.GetReportsOfProtocolsAsync(scope, protocols, cancellationToken);
+    }
+
+    private sealed class HeldLabTests(
+        ILabTestRepository inner,
+        TaskCompletionSource reading,
+        TaskCompletionSource release) : ILabTestRepository
+    {
+        public Task<Page<SampleAnalysis>> GetAnalysesAsync(
+            CompanyScope scope, EquipmentSearch? search, PageRequest equipmentPage, CancellationToken cancellationToken) =>
+            inner.GetAnalysesAsync(scope, search, equipmentPage, cancellationToken);
+
+        public Task<IReadOnlyList<string>> GetEquipmentKeysAsync(
+            CompanyScope scope, int top, CancellationToken cancellationToken) =>
+            inner.GetEquipmentKeysAsync(scope, top, cancellationToken);
+
+        public async Task<Page<SampleAnalysis>> GetAnalysesOfEquipmentAsync(
+            CompanyScope scope, string equipmentKey, PageRequest reportPage, CancellationToken cancellationToken)
+        {
+            reading.TrySetResult();
+            await release.Task;
+
+            return await inner.GetAnalysesOfEquipmentAsync(scope, equipmentKey, reportPage, cancellationToken);
+        }
+
+        public Task<SampleAnalysis?> GetAnalysisByProtocolAsync(
+            CompanyScope scope, string protocoloLactec, CancellationToken cancellationToken) =>
+            inner.GetAnalysisByProtocolAsync(scope, protocoloLactec, cancellationToken);
+
+        public Task<IReadOnlyList<ProtocolReport>> GetReportsOfProtocolsAsync(
+            CompanyScope scope, IReadOnlyCollection<string> protocols, CancellationToken cancellationToken) =>
+            inner.GetReportsOfProtocolsAsync(scope, protocols, cancellationToken);
+    }
+
+    private sealed class HeldSignedReports(
+        ISignedReportSource inner,
+        TaskCompletionSource reading,
+        TaskCompletionSource release) : ISignedReportSource
+    {
+        public Task<IReadOnlyList<SignedReportPointer>> NextSignedReportsAsync(
+            string cnpj, DateTime? fromIssueDate, SignedReportCursor? after, int top, CancellationToken cancellationToken) =>
+            inner.NextSignedReportsAsync(cnpj, fromIssueDate, after, top, cancellationToken);
+
+        public Task<IReadOnlyList<CompanyProtocol>> GetProtocolsOfCompanyAsync(
+            string cnpj, CancellationToken cancellationToken) =>
+            inner.GetProtocolsOfCompanyAsync(cnpj, cancellationToken);
+
+        public async Task<SignedReportFindings> ReadAsync(Guid signedFileId, CancellationToken cancellationToken)
+        {
+            reading.TrySetResult();
+            await release.Task;
+
+            return await inner.ReadAsync(signedFileId, cancellationToken);
+        }
     }
 
     private LabResultsConsultation Consultation()

@@ -212,6 +212,14 @@ public static class AutoLabQueries
             .Select(found => found.Key);
     }
 
+    public static IQueryable<string> FirstEquipmentKeys(
+        AutoLabDbContext database,
+        List<string> authorizedProtocols,
+        int rowLimit)
+    {
+        return EquipmentKeys(database, authorizedProtocols, null).Take(rowLimit);
+    }
+
     public static IQueryable<VwDadosEnsaiosRecord> RowsOfEquipmentKeys(
         AutoLabDbContext database,
         List<string> authorizedProtocols,

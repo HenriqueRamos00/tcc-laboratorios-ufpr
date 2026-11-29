@@ -1,11 +1,8 @@
-using System.Text.Json;
-
 using Portal.Application.LabResults;
 using Portal.Application.LabResults.Exceptions;
 using Portal.Application.Nameplate;
 using Portal.Application.Nameplate.Exceptions;
 using Portal.Application.Paging;
-using Portal.Application.RealTime;
 using Portal.Application.ReportDocuments;
 using Portal.Application.ReportDocuments.Exceptions;
 using Portal.Application.ReportProjection.Exceptions;
@@ -17,36 +14,39 @@ namespace Portal.Application.ReportProjection;
 
 public sealed class ReportLoad : IReportLoad
 {
+    private const string NotProjected = "A projeção local dos laudos não pôde ser gravada.";
+    private const string Interrupted = "A atualização foi interrompida pela parada da API.";
+
     private static readonly PageRequest MostRecentAnalyses = new(1, LabResultsConsultation.MaxAnalysesPerEquipment);
 
-    private readonly ReportLoadInProgress _inProgress;
+    private readonly EquipmentRefreshQueue _queue;
     private readonly IReportProjectionStore _store;
     private readonly ISignedReportSource _source;
     private readonly ILabTestRepository _labTests;
     private readonly IEquipmentNameplateRepository _nameplates;
     private readonly EquipmentProjection _projection;
-    private readonly IRealTimeChannel _channel;
+    private readonly IEquipmentRefreshNotifier _notifier;
     private readonly ReportLoadOptions _options;
     private readonly TimeProvider _time;
 
     public ReportLoad(
-        ReportLoadInProgress inProgress,
+        EquipmentRefreshQueue queue,
         IReportProjectionStore store,
         ISignedReportSource source,
         ILabTestRepository labTests,
         IEquipmentNameplateRepository nameplates,
         EquipmentProjection projection,
-        IRealTimeChannel channel,
+        IEquipmentRefreshNotifier notifier,
         ReportLoadOptions options,
         TimeProvider time)
     {
-        _inProgress = inProgress;
+        _queue = queue;
         _store = store;
         _source = source;
         _labTests = labTests;
         _nameplates = nameplates;
         _projection = projection;
-        _channel = channel;
+        _notifier = notifier;
         _options = options;
         _time = time;
     }
@@ -69,24 +69,22 @@ public sealed class ReportLoad : IReportLoad
 
     public Task<ReportLoadResult> RunDailyAsync(CancellationToken cancellationToken)
     {
-        return RunAsync(daily: true, cancellationToken);
+        return _queue.EnqueueDaily().WaitAsync(cancellationToken);
     }
 
-    public Task<ReportLoadResult> RefreshEquipmentAsync(
-        CompanyScope scope,
-        string equipmentKey,
-        string userKey,
-        CancellationToken cancellationToken)
+    public IReadOnlyList<string> RequestEquipment(CompanyScope scope, string equipmentKey, string userKey)
     {
         ArgumentNullException.ThrowIfNull(scope);
         ArgumentException.ThrowIfNullOrWhiteSpace(equipmentKey);
 
-        _inProgress.RegisterInterest(userKey, new EquipmentRefreshRequest(scope, equipmentKey.Trim()));
+        if (scope.IsEmpty || string.IsNullOrWhiteSpace(userKey)) return [];
 
-        return RunAsync(daily: false, cancellationToken);
+        string[] asked = [equipmentKey.Trim()];
+
+        return Accepted(asked, _queue.EnqueueFirst(userKey, scope, asked, onlyIfMissing: false));
     }
 
-    public async Task<ReportLoadAcceptance> RequestEquipmentAsync(
+    public async Task<IReadOnlyList<string>> RequestVisibleAsync(
         CompanyScope scope,
         IReadOnlyCollection<string> equipmentKeys,
         string userKey,
@@ -100,46 +98,77 @@ public sealed class ReportLoad : IReportLoad
             .Select(key => key.Trim())
             .Distinct(StringComparer.Ordinal)];
 
-        if (scope.IsEmpty || wanted.Length == 0 || string.IsNullOrWhiteSpace(userKey))
-            return ReportLoadAcceptance.Nothing;
+        if (scope.IsEmpty || wanted.Length == 0 || string.IsNullOrWhiteSpace(userKey)) return [];
 
         HashSet<string> known = await KnownKeysAsync(scope, wanted, cancellationToken);
 
-        EquipmentRefreshRequest[] missing = [.. wanted
-            .Where(key => !known.Contains(key))
-            .Select(key => new EquipmentRefreshRequest(scope, key, OnlyIfMissing: true))];
+        string[] missing = [.. wanted.Where(key => !known.Contains(key))];
 
-        if (missing.Length == 0) return ReportLoadAcceptance.Nothing;
-
-        bool alreadyRunning = _inProgress.IsRunning;
-
-        _inProgress.Enqueue(userKey, missing, []);
-
-        return new ReportLoadAcceptance(missing.Length, alreadyRunning);
+        return Accepted(missing, _queue.EnqueueFirst(userKey, scope, missing, onlyIfMissing: true));
     }
 
-    public ReportLoadAcceptance RequestCompanies(CompanyScope scope, string userKey)
+    public async Task<RefreshProgress> RequestAllAsync(
+        CompanyScope scope,
+        string userKey,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(scope);
 
-        if (scope.IsEmpty || string.IsNullOrWhiteSpace(userKey)) return ReportLoadAcceptance.Nothing;
+        if (scope.IsEmpty || string.IsNullOrWhiteSpace(userKey)) return RefreshProgress.Idle;
 
-        string[] companies = [.. scope.Cnpjs.Take(_options.MaxCompaniesPerRefresh)];
-        bool alreadyRunning = _inProgress.IsRunning;
+        IReadOnlyList<string> equipmentKeys = await _labTests.GetEquipmentKeysAsync(
+            CompanyScope.OfCnpjs(scope.Cnpjs.Take(_options.MaxCompaniesPerRefresh)),
+            _options.MaxEquipmentPerRefresh,
+            cancellationToken);
 
-        _inProgress.Enqueue(userKey, [], companies);
+        if (equipmentKeys.Count == 0) return _queue.ProgressOf(userKey);
 
-        return new ReportLoadAcceptance(companies.Length, alreadyRunning);
+        HashSet<string> known = await KnownKeysAsync(scope, equipmentKeys, cancellationToken);
+
+        GeneralEnqueue enqueued = _queue.EnqueueLast(
+            userKey, scope, [.. equipmentKeys.Where(key => !known.Contains(key))]);
+
+        if (enqueued.Rejected > 0 && enqueued.Accepted == 0 && !enqueued.Progress.Running)
+            throw new EquipmentRefreshQueueFullException();
+
+        return enqueued.Progress;
     }
 
-    public Task<ReportLoadResult> ServeRequestsAsync(CancellationToken cancellationToken)
+    public RefreshProgress ProgressOf(string userKey)
     {
-        return RunAsync(daily: false, cancellationToken);
+        return string.IsNullOrWhiteSpace(userKey) ? RefreshProgress.Idle : _queue.ProgressOf(userKey);
+    }
+
+    public async Task<ServedWork?> ServeNextAsync(CancellationToken cancellationToken)
+    {
+        if (!_queue.TryOccupy()) return null;
+
+        try
+        {
+            if (_queue.TryTakeEquipment(out TakenEquipment? taken))
+                return new ServedWork(await ServeEquipmentAsync(taken, cancellationToken), Daily: false);
+
+            if (_queue.TryTakeDaily(out TaskCompletionSource<ReportLoadResult>? daily))
+                return new ServedWork(await ServeDailyAsync(daily, cancellationToken), Daily: true);
+
+            return null;
+        }
+        finally
+        {
+            _queue.Leave();
+        }
+    }
+
+    private static IReadOnlyList<string> Accepted(IReadOnlyList<string> wanted, IReadOnlyList<string> accepted)
+    {
+        if (wanted.Count > 0 && accepted.Count == 0) throw new EquipmentRefreshQueueFullException();
+
+        return accepted;
     }
 
     private async Task<HashSet<string>> KnownKeysAsync(
         CompanyScope scope,
-        string[] equipmentKeys,
+        IReadOnlyCollection<string> equipmentKeys,
         CancellationToken cancellationToken)
     {
         try
@@ -154,125 +183,140 @@ public sealed class ReportLoad : IReportLoad
         }
     }
 
-    private async Task<ReportLoadResult> RunAsync(bool daily, CancellationToken cancellationToken)
+    private async Task<ReportLoadResult> ServeDailyAsync(
+        TaskCompletionSource<ReportLoadResult> daily,
+        CancellationToken cancellationToken)
     {
-        if (!_inProgress.TryStart()) return ReportLoadResult.InProgress;
-
         Tally tally = new();
-        bool finished = false;
 
         try
         {
-            if (daily) await LoadActiveCompaniesAsync(tally, cancellationToken);
-
-            await ServeEverythingAsync(tally, cancellationToken);
-
-            finished = true;
+            await LoadActiveCompaniesAsync(tally, cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            daily.TrySetCanceled(cancellationToken);
+            throw;
+        }
+        catch (Exception failure)
+        {
+            daily.TrySetException(failure);
+            tally.Problems.Add(failure.Message);
 
             return tally.ToResult();
         }
+
+        ReportLoadResult result = tally.ToResult();
+        daily.TrySetResult(result);
+
+        return result;
+    }
+
+    private async Task ServeWaitingEquipmentAsync(CancellationToken cancellationToken)
+    {
+        while (_queue.TryTakeEquipment(out TakenEquipment? taken))
+            await ServeEquipmentAsync(taken, cancellationToken);
+    }
+
+    private async Task<ReportLoadResult> ServeEquipmentAsync(TakenEquipment taken, CancellationToken cancellationToken)
+    {
+        Tally tally = new();
+        List<StatusChange> changes = [];
+        IReadOnlyList<EquipmentStatus> statuses = [];
+
+        try
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            if (!taken.OnlyIfMissing || (await StatusesOfAsync(taken.Equipment, cancellationToken)).Count == 0)
+                await RefreshOneAsync(taken.Equipment, changes, tally, cancellationToken);
+
+            statuses = await StatusesOfAsync(taken.Equipment, cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            tally.Problems.Add(Interrupted);
+            throw;
+        }
+        catch (Exception failure)
+        {
+            tally.Problems.Add(failure.Message);
+        }
         finally
         {
-            _inProgress.Finish();
-            NotifyInterested(tally, finished);
+            Notify(taken.Equipment, statuses, changes, tally);
         }
+
+        return tally.ToResult();
     }
 
-    private void NotifyInterested(Tally tally, bool finished)
+    private Task<IReadOnlyList<EquipmentStatus>> StatusesOfAsync(
+        QueuedEquipment equipment,
+        CancellationToken cancellationToken)
     {
-        IReadOnlySet<string> interested = _inProgress.HarvestInterested();
-
-        if (interested.Count == 0) return;
-
-        LoadFinishedNotice notice = new(
-            finished && tally.Problems.Count == 0 ? LoadFinishedNotice.Succeeded : LoadFinishedNotice.Failed,
-            _time.GetUtcNow().UtcDateTime,
-            tally.ReportsRead);
-
-        _channel.Publish(
-            LoadFinishedNotice.EventName,
-            JsonSerializer.Serialize(notice, JsonSerializerOptions.Web),
-            interested);
+        return _store.GetStatusesAsync(equipment.Scope.Cnpjs, [equipment.EquipmentKey], cancellationToken);
     }
 
-    private async Task ServeEverythingAsync(Tally tally, CancellationToken cancellationToken)
+    private void Notify(
+        QueuedEquipment equipment,
+        IReadOnlyList<EquipmentStatus> statuses,
+        List<StatusChange> changes,
+        Tally tally)
     {
-        Budget budget = new(_options.MaxPdfsPerRefresh);
+        EquipmentStatus? status = MostRecent(statuses);
+        EquipmentStatus? previous = MostRecent(statuses
+            .Select(found => changes.FindLast(change => change.Current.Cnpj == found.Cnpj) is StatusChange change
+                ? change.Previous
+                : found)
+            .OfType<EquipmentStatus>());
+        bool failed = status is null || tally.Problems.Count > 0;
 
-        while (true)
+        EquipmentCompletion completion = _queue.Complete(
+            equipment, new EquipmentOutcome(tally.ReportsRead, failed));
+
+        _notifier.EquipmentRefreshed(new EquipmentRefreshedNotice(
+            equipment.EquipmentKey,
+            status,
+            previous?.Overall,
+            failed,
+            completion.Interested,
+            statuses.Select(found => found.Cnpj).ToHashSet(StringComparer.Ordinal)));
+
+        foreach (UserProgress advanced in completion.Advanced)
+            _notifier.Advanced(advanced.UserKey, advanced.Progress);
+
+        foreach (FinishedRefresh finished in completion.Finished)
         {
-            IReadOnlyList<string> companies = _inProgress.TakeCompanies();
-
-            foreach (string cnpj in companies)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-
-                try
-                {
-                    await LoadCompanyAsync(await ScopeOfAsync(cnpj, cancellationToken), budget, tally, cancellationToken);
-                }
-                catch (Exception failure) when (IsSourceFailure(failure))
-                {
-                    tally.Problems.Add(failure.Message);
-                }
-            }
-
-            bool served = await ServeEquipmentAsync(tally, cancellationToken);
-
-            if (!served && companies.Count == 0) return;
+            _notifier.Finished(
+                finished.UserKey,
+                new LoadFinishedNotice(
+                    finished.Failed ? LoadFinishedNotice.Failed : LoadFinishedNotice.Succeeded,
+                    _time.GetUtcNow().UtcDateTime,
+                    finished.Done,
+                    finished.Total,
+                    finished.ReportsRead));
         }
     }
 
-    private async Task<LoadScope> ScopeOfAsync(string cnpj, CancellationToken cancellationToken)
+    private static EquipmentStatus? MostRecent(IEnumerable<EquipmentStatus> statuses)
     {
-        return (await _store.GetActiveScopesAsync(cancellationToken))
-            .FirstOrDefault(scope => scope.Cnpj == cnpj)
-            ?? new LoadScope(cnpj, Active: false, null, null, null);
-    }
-
-    private async Task<bool> ServeEquipmentAsync(Tally tally, CancellationToken cancellationToken)
-    {
-        bool served = false;
-
-        while (true)
-        {
-            IReadOnlyList<EquipmentRefreshRequest> requests = _inProgress.TakeRequests();
-
-            if (requests.Count == 0) return served;
-
-            served = true;
-
-            foreach (EquipmentRefreshRequest request in requests)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-
-                try
-                {
-                    await RefreshOneAsync(request, tally, cancellationToken);
-                }
-                catch (Exception failure) when (IsSourceFailure(failure))
-                {
-                    tally.Problems.Add(failure.Message);
-                }
-            }
-        }
+        return statuses
+            .OrderByDescending(found => found.LastReportDate)
+            .FirstOrDefault();
     }
 
     private async Task RefreshOneAsync(
-        EquipmentRefreshRequest request,
+        QueuedEquipment asked,
+        List<StatusChange> changes,
         Tally tally,
         CancellationToken cancellationToken)
     {
-        if (request.OnlyIfMissing
-            && (await _store.GetStatusesAsync(request.Scope.Cnpjs, [request.EquipmentKey], cancellationToken)).Count > 0)
-            return;
-
-        foreach (string cnpj in request.Scope.Cnpjs)
+        foreach (string cnpj in asked.Scope.Cnpjs)
         {
             CompanyScope company = CompanyScope.OfCnpjs([cnpj]);
 
             Page<SampleAnalysis> analyses = await _labTests.GetAnalysesOfEquipmentAsync(
-                company, request.EquipmentKey, MostRecentAnalyses, cancellationToken);
+                company, asked.EquipmentKey, MostRecentAnalyses, cancellationToken);
 
             if (analyses.Items.Count == 0) continue;
 
@@ -300,10 +344,15 @@ public sealed class ReportLoad : IReportLoad
             tally.ReportsRead += reading.ReportsRead;
             tally.ReportsUnreadable += reading.ReportsUnreadable;
 
-            if (reading.Projected)
+            if (reading.Change is StatusChange change)
+            {
+                changes.Add(change);
                 tally.EquipmentUpdated++;
+            }
             else
-                tally.Problems.Add("A projeção local dos laudos não pôde ser gravada.");
+            {
+                tally.Problems.Add(NotProjected);
+            }
         }
     }
 
@@ -326,6 +375,8 @@ public sealed class ReportLoad : IReportLoad
         foreach (LoadScope scope in scopes)
         {
             cancellationToken.ThrowIfCancellationRequested();
+
+            await ServeWaitingEquipmentAsync(cancellationToken);
 
             try
             {
@@ -434,6 +485,8 @@ public sealed class ReportLoad : IReportLoad
                         cancellationToken);
 
                     sourceFailures = sourceFailed ? sourceFailures + 1 : 0;
+
+                    await ServeWaitingEquipmentAsync(cancellationToken);
                 }
 
                 last = pointer;
@@ -447,8 +500,6 @@ public sealed class ReportLoad : IReportLoad
 
                 cursor = new SignedReportCursor(last.IssueDate, last.ReportId);
             }
-
-            await ServeEquipmentAsync(tally, cancellationToken);
 
             if (stopped) return false;
 
@@ -486,6 +537,8 @@ public sealed class ReportLoad : IReportLoad
                 cancellationToken);
 
             sourceFailures = sourceFailed ? sourceFailures + 1 : 0;
+
+            await ServeWaitingEquipmentAsync(cancellationToken);
         }
     }
 

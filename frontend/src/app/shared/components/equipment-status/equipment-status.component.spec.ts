@@ -15,6 +15,7 @@ function situacao(overall: EquipmentOverallStatus): EquipmentStatus {
     physicalChemical: null,
     lastReportDate: overall === 'sem-laudo' ? null : '2026-09-24',
     updatedAt: '2026-11-10T09:00:00Z',
+    sortKey: '50',
   };
 }
 

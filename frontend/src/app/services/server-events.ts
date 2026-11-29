@@ -5,7 +5,7 @@ import {
   HttpEventType,
   HttpHeaders,
 } from '@angular/common/http';
-import { EMPTY, from, mergeMap, Observable } from 'rxjs';
+import { concatMap, defer, EMPTY, from, mergeMap, Observable, of, repeat, retry, timer } from 'rxjs';
 
 export interface ServerEvent {
   readonly id: string | null;
@@ -14,6 +14,14 @@ export interface ServerEvent {
 }
 
 const DEFAULT_EVENT_NAME = 'message';
+
+export const CONNECTION_OPENED_EVENT = 'conexao.aberta';
+
+export const RECONNECTION_WAIT_MS = 3_000;
+
+export const RECONNECTION_WAIT_LIMIT_MS = 30_000;
+
+const CONNECTION_OPENED: ServerEvent = { id: null, name: CONNECTION_OPENED_EVENT, data: '' };
 
 export class ServerEventReader {
   private rest = '';
@@ -75,6 +83,37 @@ export function serverEvents(
         return from(reader.read(fresh));
       }),
     );
+}
+
+export function reconnectingServerEvents(http: HttpClient, url: string): Observable<ServerEvent> {
+  let lastEventId: string | null = null;
+  let failures = 0;
+
+  const connection = defer(() => {
+    let opened = false;
+
+    return serverEvents(http, url, lastEventId).pipe(
+      concatMap((event) => {
+        if (event.id) lastEventId = event.id;
+        if (opened) return of(event);
+
+        opened = true;
+        failures = 0;
+
+        return of(CONNECTION_OPENED, event);
+      }),
+    );
+  });
+
+  return connection.pipe(
+    retry({
+      delay: () => {
+        failures += 1;
+        return timer(Math.min(failures * RECONNECTION_WAIT_MS, RECONNECTION_WAIT_LIMIT_MS));
+      },
+    }),
+    repeat({ delay: RECONNECTION_WAIT_MS }),
+  );
 }
 
 function receivedText(event: HttpEvent<string>): string | null {

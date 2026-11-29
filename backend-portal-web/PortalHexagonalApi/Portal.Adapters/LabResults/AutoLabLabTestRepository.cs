@@ -65,6 +65,26 @@ public sealed class AutoLabLabTestRepository : ILabTestRepository
                 .Where(analysis => onThePage.Contains(analysis.EquipmentKey))]);
     }
 
+    public async Task<IReadOnlyList<string>> GetEquipmentKeysAsync(
+        CompanyScope scope,
+        int top,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+        ArgumentOutOfRangeException.ThrowIfLessThan(top, 1);
+
+        List<string> authorized = await AuthorizedProtocolsAsync(scope, cancellationToken);
+
+        if (authorized.Count == 0) return [];
+
+        List<string> keys = await AutoLabFetch.ListAsync(
+            AutoLabQueries.FirstEquipmentKeys(_database, authorized, Math.Min(top, _limits.MaxRowsPerQuery)),
+            Unavailable,
+            cancellationToken);
+
+        return [.. keys.Select(key => key.Trim()).Distinct(StringComparer.Ordinal)];
+    }
+
     public async Task<Page<SampleAnalysis>> GetAnalysesOfEquipmentAsync(
         CompanyScope scope,
         string equipmentKey,

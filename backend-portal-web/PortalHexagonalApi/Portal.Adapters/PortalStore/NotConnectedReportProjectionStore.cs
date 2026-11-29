@@ -46,11 +46,11 @@ public sealed class NotConnectedReportProjectionStore : IReportProjectionStore
     public Task SaveReadingAsync(StoredReading reading, CancellationToken cancellationToken) =>
         Task.CompletedTask;
 
-    public Task SaveStatusesAsync(
+    public Task<IReadOnlyList<StatusChange>> SaveStatusesAsync(
         string cnpj,
         IReadOnlyCollection<EquipmentStatus> statuses,
         CancellationToken cancellationToken) =>
-        Task.CompletedTask;
+        Task.FromResult<IReadOnlyList<StatusChange>>([]);
 
     public Task<IReadOnlyList<EquipmentStatus>> GetStatusesAsync(
         IReadOnlyCollection<string> cnpjs,
@@ -65,4 +65,10 @@ public sealed class NotConnectedReportProjectionStore : IReportProjectionStore
         PageRequest page,
         CancellationToken cancellationToken) =>
         Task.FromResult(Page<EquipmentStatus>.Empty(page));
+
+    public Task<IReadOnlyDictionary<OverallStatus, int>> CountStatusesAsync(
+        IReadOnlyCollection<string> cnpjs,
+        EquipmentSearch? search,
+        CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyDictionary<OverallStatus, int>>(new Dictionary<OverallStatus, int>());
 }

@@ -88,7 +88,7 @@ public sealed class EquipmentController : ControllerBase
 
                     PageQuery.WriteHeaders(Response, statusPage);
 
-                    return Ok(statusPage.Items.Select(BuildStatusRow));
+                    return Ok(statusPage.Items.Select(EquipmentResponse.FromStatus));
                 }
                 catch (ReportProjectionUnavailableException)
                 {
@@ -124,6 +124,35 @@ public sealed class EquipmentController : ControllerBase
                     ? EquipmentStatusResponse.From(status)
                     : null
             }));
+        });
+    }
+
+    [HttpGet("status/counts")]
+    [ProducesResponseType(typeof(EquipmentStatusCountsResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status502BadGateway)]
+    public Task<IActionResult> CountByStatus(
+        [FromQuery(Name = "search")] string? searchText,
+        CancellationToken cancellationToken)
+    {
+        if (!EquipmentSearch.TryCreate(searchText, out EquipmentSearch? search))
+            return Task.FromResult(this.InvalidEquipmentSearch());
+
+        if (UsesClientBackend) return Task.FromResult(this.EquipmentStatusUnavailable());
+
+        return AnswerAsync(async scope =>
+        {
+            try
+            {
+                return Ok(EquipmentStatusCountsResponse.From(
+                    await _statuses.CountAsync(scope, search, cancellationToken)));
+            }
+            catch (ReportProjectionUnavailableException)
+            {
+                return this.EquipmentStatusStoreUnavailable();
+            }
         });
     }
 
@@ -447,26 +476,6 @@ public sealed class EquipmentController : ControllerBase
 
             return found is null ? this.EquipmentWithoutAnalysis() : describe(found);
         });
-    }
-
-    private static EquipmentResponse BuildStatusRow(EquipmentStatus status)
-    {
-        ProjectedEquipment equipment = status.Equipment;
-
-        return new EquipmentResponse
-        {
-            Id = OpaqueIdentifier.Encode(equipment.EquipmentKey),
-            SerialNumber = equipment.SerialNumber,
-            Tag = equipment.DisplayLabel,
-            EquipmentTag = equipment.EquipmentTag,
-            Type = equipment.EquipmentType,
-            Company = equipment.Company,
-            Identification = equipment.Identification,
-            ReportCount = equipment.ReportCount,
-            MostRecentReportDate = WireDate.From(equipment.MostRecentReportDate),
-            NameplateKnown = equipment.NameplateKnown,
-            Status = EquipmentStatusResponse.From(status)
-        };
     }
 
     private static EquipmentResponse BuildListingRow(EquipmentWithNameplate found)

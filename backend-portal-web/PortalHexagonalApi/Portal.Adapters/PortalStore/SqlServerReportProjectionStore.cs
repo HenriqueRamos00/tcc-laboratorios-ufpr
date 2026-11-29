@@ -211,15 +211,17 @@ public sealed class SqlServerReportProjectionStore : IReportProjectionStore
         });
     }
 
-    public Task SaveStatusesAsync(
+    public Task<IReadOnlyList<StatusChange>> SaveStatusesAsync(
         string cnpj,
         IReadOnlyCollection<EquipmentStatus> statuses,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(statuses);
 
-        return GuardAsync(async () =>
+        return GuardAsync<IReadOnlyList<StatusChange>>(async () =>
         {
+            List<StatusChange> changes = [];
+
             foreach (EquipmentStatus[] chunk in statuses.Chunk(KeysPerQuery))
             {
                 List<string> keys = [.. chunk.Select(status => status.Equipment.EquipmentKey)];
@@ -232,7 +234,13 @@ public sealed class SqlServerReportProjectionStore : IReportProjectionStore
 
                 foreach (EquipmentStatus status in chunk)
                 {
-                    if (!existing.TryGetValue(status.Equipment.EquipmentKey, out EquipmentStatusRow? row))
+                    EquipmentStatus? previous = null;
+
+                    if (existing.TryGetValue(status.Equipment.EquipmentKey, out EquipmentStatusRow? row))
+                    {
+                        previous = ToStatus(row);
+                    }
+                    else
                     {
                         row = new EquipmentStatusRow { Cnpj = cnpj, EquipmentKey = status.Equipment.EquipmentKey };
                         _database.EquipmentStatuses.Add(row);
@@ -240,12 +248,13 @@ public sealed class SqlServerReportProjectionStore : IReportProjectionStore
                     }
 
                     Fill(row, status);
+                    changes.Add(new StatusChange(previous, status));
                 }
 
                 await SaveAsync(cancellationToken);
             }
 
-            return true;
+            return changes;
         });
     }
 
@@ -290,21 +299,11 @@ public sealed class SqlServerReportProjectionStore : IReportProjectionStore
             List<string> companies = [.. cnpjs];
             string wanted = OverallStatusText.Of(status);
 
-            IQueryable<EquipmentStatusRow> rows = _database.EquipmentStatuses
-                .AsNoTracking()
-                .Where(row => companies.Contains(row.Cnpj) && row.OverallStatus == wanted);
-
-            if (search is not null)
-            {
-                string term = search.Term;
-
-                rows = rows.Where(row => row.SerialNumber!.Contains(term)
-                    || row.Tag!.Contains(term)
-                    || row.DisplayLabel.Contains(term)
-                    || row.Identification.Contains(term));
-            }
-
-            Page<EquipmentStatusRow> found = await rows
+            Page<EquipmentStatusRow> found = await Searched(
+                    _database.EquipmentStatuses
+                        .AsNoTracking()
+                        .Where(row => companies.Contains(row.Cnpj) && row.OverallStatus == wanted),
+                    search)
                 .OrderByDescending(row => row.LastReportDate)
                 .ThenByDescending(row => row.MostRecentReportDate)
                 .ThenBy(row => row.EquipmentKey)
@@ -313,6 +312,51 @@ public sealed class SqlServerReportProjectionStore : IReportProjectionStore
 
             return found.WithItems<EquipmentStatus>([.. found.Items.Select(ToStatus)]);
         });
+    }
+
+    public Task<IReadOnlyDictionary<OverallStatus, int>> CountStatusesAsync(
+        IReadOnlyCollection<string> cnpjs,
+        EquipmentSearch? search,
+        CancellationToken cancellationToken)
+    {
+        return GuardAsync<IReadOnlyDictionary<OverallStatus, int>>(async () =>
+        {
+            List<string> companies = [.. cnpjs];
+
+            var groups = await Searched(
+                    _database.EquipmentStatuses
+                        .AsNoTracking()
+                        .Where(row => companies.Contains(row.Cnpj)),
+                    search)
+                .GroupBy(row => row.OverallStatus)
+                .Select(group => new { Status = group.Key, Count = group.Count() })
+                .ToListAsync(cancellationToken);
+
+            Dictionary<OverallStatus, int> counts = [];
+
+            foreach (var group in groups)
+            {
+                if (!OverallStatusText.TryParse(group.Status, out OverallStatus status)) continue;
+
+                counts[status] = counts.GetValueOrDefault(status) + group.Count;
+            }
+
+            return counts;
+        });
+    }
+
+    private static IQueryable<EquipmentStatusRow> Searched(
+        IQueryable<EquipmentStatusRow> rows,
+        EquipmentSearch? search)
+    {
+        if (search is null) return rows;
+
+        string term = search.Term;
+
+        return rows.Where(row => row.SerialNumber!.Contains(term)
+            || row.Tag!.Contains(term)
+            || row.DisplayLabel.Contains(term)
+            || row.Identification.Contains(term));
     }
 
     private async Task SaveAsync(CancellationToken cancellationToken)

@@ -70,6 +70,22 @@ public sealed class SpringEquipmentContractTests
         Assert.Empty(origin.Requests);
     }
 
+    [Fact]
+    public async Task TheCountsByStatusDoNotExistOnTheClientBackend()
+    {
+        using Origin origin = new();
+        using SpringPortal portal = new(origin);
+        using HttpClient client = portal.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", "client-session");
+
+        using HttpResponseMessage response = await client.GetAsync("/api/equipments/status/counts?search=TR");
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        JsonNode problem = JsonNode.Parse(await response.Content.ReadAsStringAsync())!;
+        Assert.Equal("equipment-status-unavailable", (string?)problem["code"]);
+        Assert.Empty(origin.Requests);
+    }
+
     private sealed class SpringPortal(Origin origin) : WebApplicationFactory<Program>
     {
         protected override void ConfigureWebHost(IWebHostBuilder builder)

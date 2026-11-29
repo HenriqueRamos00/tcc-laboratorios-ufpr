@@ -1,6 +1,8 @@
 using Portal.Api.RealTime;
 using Portal.Api.ReportProjection;
 using Portal.Application.ReportProjection;
+using Portal.Application.Visibility;
+using Portal.Tests.AutoLab;
 
 using Xunit;
 
@@ -12,8 +14,8 @@ public sealed class InMemoryRealTimeChannelTests
     public void AnEventReachesOnlyTheConnectionsOfTheUsersItNames()
     {
         InMemoryRealTimeChannel channel = new(new RealTimeOptions());
-        using RealTimeSubscription asked = channel.TryOpen("42", 0)!;
-        using RealTimeSubscription other = channel.TryOpen("77", 0)!;
+        using RealTimeSubscription asked = channel.TryOpen("42", CompanyScope.None, 0)!;
+        using RealTimeSubscription other = channel.TryOpen("77", CompanyScope.None, 0)!;
 
         channel.Publish("carga.concluida", "{}", new HashSet<string> { "42" });
 
@@ -26,8 +28,8 @@ public sealed class InMemoryRealTimeChannelTests
     public void EveryOpenTabOfTheSameUserReceivesTheEvent()
     {
         InMemoryRealTimeChannel channel = new(new RealTimeOptions());
-        using RealTimeSubscription first = channel.TryOpen("42", 0)!;
-        using RealTimeSubscription second = channel.TryOpen("42", 0)!;
+        using RealTimeSubscription first = channel.TryOpen("42", CompanyScope.None, 0)!;
+        using RealTimeSubscription second = channel.TryOpen("42", CompanyScope.None, 0)!;
 
         channel.Publish("carga.concluida", "{}", new HashSet<string> { "42" });
 
@@ -39,17 +41,17 @@ public sealed class InMemoryRealTimeChannelTests
     public void TheConnectionBeyondTheLimitOfTheUserIsRefusedAndClosingOneFreesIt()
     {
         InMemoryRealTimeChannel channel = new(new RealTimeOptions { MaxConnectionsPerUser = 2 });
-        RealTimeSubscription first = channel.TryOpen("42", 0)!;
-        using RealTimeSubscription second = channel.TryOpen("42", 0)!;
+        RealTimeSubscription first = channel.TryOpen("42", CompanyScope.None, 0)!;
+        using RealTimeSubscription second = channel.TryOpen("42", CompanyScope.None, 0)!;
 
-        Assert.Null(channel.TryOpen("42", 0));
-        using RealTimeSubscription another = channel.TryOpen("77", 0)!;
+        Assert.Null(channel.TryOpen("42", CompanyScope.None, 0));
+        using RealTimeSubscription another = channel.TryOpen("77", CompanyScope.None, 0)!;
         Assert.NotNull(another);
 
         first.Dispose();
         first.Dispose();
 
-        using RealTimeSubscription reopened = channel.TryOpen("42", 0)!;
+        using RealTimeSubscription reopened = channel.TryOpen("42", CompanyScope.None, 0)!;
         Assert.NotNull(reopened);
     }
 
@@ -61,7 +63,7 @@ public sealed class InMemoryRealTimeChannelTests
         channel.Publish("carga.concluida", "2", new HashSet<string> { "77" });
         channel.Publish("carga.concluida", "3", new HashSet<string> { "42" });
 
-        using RealTimeSubscription resumed = channel.TryOpen("42", 1)!;
+        using RealTimeSubscription resumed = channel.TryOpen("42", CompanyScope.None, 1)!;
 
         Assert.False(resumed.Resume.MustReload);
         Assert.Equal(["3"], resumed.Resume.Missed.Select(missed => missed.DataJson));
@@ -75,8 +77,8 @@ public sealed class InMemoryRealTimeChannelTests
         channel.Publish("carga.concluida", "2", new HashSet<string> { "42" });
         channel.Publish("carga.concluida", "3", new HashSet<string> { "42" });
 
-        using RealTimeSubscription resumed = channel.TryOpen("42", 1)!;
-        using RealTimeSubscription ahead = channel.TryOpen("42", 99)!;
+        using RealTimeSubscription resumed = channel.TryOpen("42", CompanyScope.None, 1)!;
+        using RealTimeSubscription ahead = channel.TryOpen("42", CompanyScope.None, 99)!;
 
         Assert.True(resumed.Resume.MustReload);
         Assert.Empty(resumed.Resume.Missed);
@@ -87,7 +89,7 @@ public sealed class InMemoryRealTimeChannelTests
     public void ALineBreakNeverSplitsTheEventOnTheWire()
     {
         InMemoryRealTimeChannel channel = new(new RealTimeOptions());
-        using RealTimeSubscription subscription = channel.TryOpen("42", 0)!;
+        using RealTimeSubscription subscription = channel.TryOpen("42", CompanyScope.None, 0)!;
 
         channel.Publish("carga\nconcluida", "{\r\n}", new HashSet<string> { "42" });
 
@@ -99,7 +101,7 @@ public sealed class InMemoryRealTimeChannelTests
     public void AConnectionThatStopsReadingIsClosedInsteadOfGrowingWithoutLimit()
     {
         InMemoryRealTimeChannel channel = new(new RealTimeOptions { CapacityPerConnection = 1 });
-        using RealTimeSubscription slow = channel.TryOpen("42", 0)!;
+        using RealTimeSubscription slow = channel.TryOpen("42", CompanyScope.None, 0)!;
 
         channel.Publish("carga.concluida", "1", new HashSet<string> { "42" });
         channel.Publish("carga.concluida", "2", new HashSet<string> { "42" });
@@ -107,6 +109,44 @@ public sealed class InMemoryRealTimeChannelTests
         Assert.True(slow.Events.TryRead(out _));
         Assert.False(slow.Events.TryRead(out _));
         Assert.True(slow.Events.Completion.IsCompleted);
+    }
+
+    [Fact]
+    public void AnEventOfACompanyReachesWhoHasItInTheScopeAndWhoWasNamed()
+    {
+        InMemoryRealTimeChannel channel = new(new RealTimeOptions());
+        using RealTimeSubscription ofTheCompany = channel.TryOpen("42", TestCompanies.ScopeOf(TestCompanies.Energy), 0)!;
+        using RealTimeSubscription ofBoth = channel.TryOpen(
+            "43", TestCompanies.ScopeOf(TestCompanies.Energy, TestCompanies.Distributor), 0)!;
+        using RealTimeSubscription ofAnother = channel.TryOpen("77", TestCompanies.ScopeOf(TestCompanies.Distributor), 0)!;
+        using RealTimeSubscription named = channel.TryOpen("78", TestCompanies.ScopeOf(TestCompanies.Distributor), 0)!;
+
+        channel.Publish(
+            "equipamento.atualizado",
+            "{}",
+            new HashSet<string> { "78" },
+            new HashSet<string> { TestCompanies.EnergyCnpj });
+
+        Assert.True(ofTheCompany.Events.TryRead(out _));
+        Assert.False(ofTheCompany.Events.TryRead(out _));
+        Assert.True(ofBoth.Events.TryRead(out _));
+        Assert.True(named.Events.TryRead(out _));
+        Assert.False(ofAnother.Events.TryRead(out _));
+    }
+
+    [Fact]
+    public void AReconnectionReceivesTheEventsOfItsCompanyThatItMissed()
+    {
+        InMemoryRealTimeChannel channel = new(new RealTimeOptions());
+        HashSet<string> nobody = [];
+
+        channel.Publish("equipamento.atualizado", "1", nobody, new HashSet<string> { TestCompanies.EnergyCnpj });
+        channel.Publish("equipamento.atualizado", "2", nobody, new HashSet<string> { TestCompanies.DistributorCnpj });
+        channel.Publish("equipamento.atualizado", "3", nobody, new HashSet<string> { TestCompanies.EnergyCnpj });
+
+        using RealTimeSubscription resumed = channel.TryOpen("42", TestCompanies.ScopeOf(TestCompanies.Energy), 1)!;
+
+        Assert.Equal(["3"], resumed.Resume.Missed.Select(missed => missed.DataJson));
     }
 
     [Fact]
@@ -146,5 +186,16 @@ public sealed class InMemoryRealTimeChannelTests
         Assert.Contains(new ReportLoadOptions { DailyAt = dailyAt }.Problems(), problem => problem.Contains("DailyAt", StringComparison.Ordinal));
         Assert.Contains(new ReportLoadOptions { RetryAt = dailyAt }.Problems(), problem => problem.Contains("RetryAt", StringComparison.Ordinal));
         Assert.Empty(new ReportLoadOptions().Problems());
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1_000_001)]
+    public void AQueueCeilingOutOfBoundsIsAConfigurationProblem(int maxQueuedEquipment)
+    {
+        Assert.Contains(
+            new ReportLoadOptions { MaxQueuedEquipment = maxQueuedEquipment }.Problems(),
+            problem => problem.Contains("MaxQueuedEquipment", StringComparison.Ordinal));
+        Assert.Equal(EquipmentRefreshQueue.DefaultCapacity, new ReportLoadOptions().MaxQueuedEquipment);
     }
 }

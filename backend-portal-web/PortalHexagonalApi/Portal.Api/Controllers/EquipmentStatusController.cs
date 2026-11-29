@@ -8,6 +8,7 @@ using Portal.Application.LabResults;
 using Portal.Application.LabResults.Exceptions;
 using Portal.Application.Nameplate.Exceptions;
 using Portal.Application.ReportProjection;
+using Portal.Application.ReportProjection.Exceptions;
 using Portal.Application.Visibility;
 
 namespace Portal.Api.Controllers;
@@ -62,10 +63,11 @@ public sealed class EquipmentStatusController : ControllerBase
     }
 
     [HttpPost("{id}/status/refresh")]
-    [ProducesResponseType(typeof(EquipmentStatusRefreshResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(EquipmentStatusAcceptedResponse), StatusCodes.Status202Accepted)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status502BadGateway)]
+    [ProducesResponseType(StatusCodes.Status503ServiceUnavailable)]
     public async Task<IActionResult> Refresh(string id, CancellationToken cancellationToken)
     {
         if (!IsAvailable) return this.EquipmentStatusUnavailable();
@@ -89,26 +91,21 @@ public sealed class EquipmentStatusController : ControllerBase
             return this.LabTestSourceUnavailable();
         }
 
-        ReportLoadResult result = await _load.RefreshEquipmentAsync(scope, equipmentKey, userKey, cancellationToken);
-
-        EquipmentStatus? status = result.AlreadyRunning
-            ? null
-            : await StatusOfAsync(scope, equipmentKey, cancellationToken);
-
-        return Ok(new EquipmentStatusRefreshResponse
+        try
         {
-            AlreadyRunning = result.AlreadyRunning,
-            Success = result.Success,
-            ReportsRead = result.ReportsRead,
-            ReportsUnreadable = result.ReportsUnreadable,
-            Status = status is null ? null : EquipmentStatusResponse.From(status)
-        });
+            return AcceptedOf(_load.RequestEquipment(scope, equipmentKey, userKey));
+        }
+        catch (EquipmentRefreshQueueFullException)
+        {
+            return this.EquipmentRefreshQueueFull();
+        }
     }
 
     [HttpPost("status/refresh")]
     [ProducesResponseType(typeof(EquipmentStatusAcceptedResponse), StatusCodes.Status202Accepted)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status503ServiceUnavailable)]
     public async Task<IActionResult> RefreshVisible(
         [FromBody] EquipmentStatusBatchRequest request,
         CancellationToken cancellationToken)
@@ -133,13 +130,22 @@ public sealed class EquipmentStatusController : ControllerBase
 
         if (scope is null || userKey is null) return this.TenantNotIdentified();
 
-        return AcceptedOf(await _load.RequestEquipmentAsync(scope, equipmentKeys, userKey, cancellationToken));
+        try
+        {
+            return AcceptedOf(await _load.RequestVisibleAsync(scope, equipmentKeys, userKey, cancellationToken));
+        }
+        catch (EquipmentRefreshQueueFullException)
+        {
+            return this.EquipmentRefreshQueueFull();
+        }
     }
 
     [HttpPost("status/sync")]
-    [ProducesResponseType(typeof(EquipmentStatusAcceptedResponse), StatusCodes.Status202Accepted)]
+    [ProducesResponseType(typeof(EquipmentSyncResponse), StatusCodes.Status202Accepted)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public IActionResult RefreshCompanies()
+    [ProducesResponseType(StatusCodes.Status502BadGateway)]
+    [ProducesResponseType(StatusCodes.Status503ServiceUnavailable)]
+    public async Task<IActionResult> RefreshAll(CancellationToken cancellationToken)
     {
         if (!IsAvailable) return this.EquipmentStatusUnavailable();
 
@@ -148,16 +154,39 @@ public sealed class EquipmentStatusController : ControllerBase
 
         if (scope is null || userKey is null) return this.TenantNotIdentified();
 
-        return AcceptedOf(_load.RequestCompanies(scope, userKey));
+        try
+        {
+            return StatusCode(
+                StatusCodes.Status202Accepted,
+                EquipmentSyncResponse.From(await _load.RequestAllAsync(scope, userKey, cancellationToken)));
+        }
+        catch (LabTestSourceUnavailableException)
+        {
+            return this.LabTestSourceUnavailable();
+        }
+        catch (EquipmentRefreshQueueFullException)
+        {
+            return this.EquipmentRefreshQueueFull();
+        }
     }
 
-    private IActionResult AcceptedOf(ReportLoadAcceptance acceptance)
+    [HttpGet("status/sync")]
+    [ProducesResponseType(typeof(EquipmentSyncResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public IActionResult Progress()
     {
-        return StatusCode(StatusCodes.Status202Accepted, new EquipmentStatusAcceptedResponse
-        {
-            Accepted = acceptance.Accepted,
-            AlreadyRunning = acceptance.AlreadyRunning
-        });
+        if (!IsAvailable) return this.EquipmentStatusUnavailable();
+
+        string? userKey = RealTimeUser.KeyOf(User);
+
+        if (CompanyScopeResolution.Resolve(User) is null || userKey is null) return this.TenantNotIdentified();
+
+        return Ok(EquipmentSyncResponse.From(_load.ProgressOf(userKey)));
+    }
+
+    private IActionResult AcceptedOf(IReadOnlyList<string> equipmentKeys)
+    {
+        return StatusCode(StatusCodes.Status202Accepted, EquipmentStatusAcceptedResponse.From(equipmentKeys));
     }
 
     private bool IsAvailable =>

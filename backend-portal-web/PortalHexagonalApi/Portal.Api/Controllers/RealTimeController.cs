@@ -4,7 +4,9 @@ using System.Runtime.CompilerServices;
 
 using Microsoft.AspNetCore.Mvc;
 
+using Portal.Api.LabResults;
 using Portal.Api.RealTime;
+using Portal.Application.Visibility;
 
 namespace Portal.Api.Controllers;
 
@@ -35,7 +37,8 @@ public sealed class RealTimeController : ControllerBase
 
         if (userKey is null) return this.TenantNotIdentified();
 
-        RealTimeSubscription? subscription = _channel.TryOpen(userKey, LastEventReceived());
+        RealTimeSubscription? subscription = _channel.TryOpen(
+            userKey, CompanyScopeResolution.Resolve(User) ?? CompanyScope.None, LastEventReceived());
 
         if (subscription is null) return this.TooManyRealTimeConnections();
 

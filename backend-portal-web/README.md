@@ -65,6 +65,7 @@ GET http://localhost:5125/api/quotes/{id}/reports
 GET http://localhost:5125/api/lab-results
 GET http://localhost:5125/api/lab-results/{id}
 GET http://localhost:5125/api/equipments?page=1&pageSize=50&status=nao-conforme
+GET http://localhost:5125/api/equipments/status/counts?search=TR-0
 GET http://localhost:5125/api/equipments/{id}/status
 POST http://localhost:5125/api/equipments/{id}/status/refresh
 POST http://localhost:5125/api/equipments/status/refresh
@@ -561,70 +562,184 @@ ela não termina só entram na projeção os equipamentos que já têm laudo lid
 abre vira `ilegivel` e a rodada segue; depois de
 `ReportLoad__MaxConsecutiveSourceFailures` (3) falhas seguidas do AutoLAB ao entregar
 arquivo, a rodada deixa aquele CNPJ para o dia seguinte. `ReportLoad__Enabled=false`
-desliga só o horário; o disparo manual continua.
+desliga só o horário; a fila de atualização pedida pela tela continua.
 
-**Uma rodada por vez.** A vaga (`SemaphoreSlim(1,1)`) e a lista de interessados vivem na
-memória do processo, e valem para **uma instância só** da API. Quem pede durante uma rodada
-não abre outra: entra na lista de interessados, uma entrada por pessoa (`sub` do JWT), e é
-avisado no fim. O pedido de equipamento que chega durante a rodada é atendido por ela
-mesma, entre um lote e outro, e o pedido de CNPJ inteiro é atendido no fim dela. Pedido
-igual a um que está na fila ou sendo atendido não entra de novo.
+**Fila de atualização, um equipamento por vez.** Toda leitura de PDF pedida por usuário
+passa por uma fila em memória (`EquipmentRefreshQueue`), atendida por **um único
+consumidor** (`EquipmentRefreshBackgroundService`). Ele tira o próximo equipamento, lê os
+laudos dele em sequência, com a pausa entre PDFs
+(`ReportLoad__PauseBetweenPdfsMilliseconds`), grava a situação no PortalStore, avisa e só
+então pega o seguinte. A vaga (`SemaphoreSlim(1,1)`) garante que nunca há duas leituras em
+paralelo. As estruturas:
 
-**Disparo manual.** `POST /api/equipments/{id}/status/refresh` lê os laudos assinados
-daquele equipamento (os 24 de emissão mais recente que ainda não estão na projeção,
-contando todos os laudos de cada protocolo, que vêm de uma consulta agrupada a
-`vwDadosEnsaios` restrita aos protocolos autorizados do equipamento) e grava a
-situação, dentro do escopo de CNPJ do JWT: equipamento de outra empresa responde o mesmo
-404 de equipamento inexistente. Responde
-`{ alreadyRunning, success, reportsRead, reportsUnreadable, status }`; com
-`alreadyRunning`, `status` vem `null` e o fim chega pelo aviso. Sem a projeção neste
-ambiente responde 404 com o código `equipment-status-unavailable`.
+- **Duas raias de equipamentos** (listas encadeadas): a da frente, dos equipamentos que
+  alguém está vendo, e a de trás, da atualização geral. O consumidor esvazia a da frente
+  antes de olhar a de trás.
+- **Um índice por equipamento** (escopo de CNPJ do JWT + chave): a fila **não tem
+  duplicata**. Pedir uma chave que já está na fila não cria outra entrada, só registra mais
+  um interessado; se o pedido é da página exibida, a entrada **sobe para a frente**. Pedir
+  a chave que está sendo lida agora só registra o interesse.
+- **Interessados** por equipamento (o `sub` do JWT de quem pediu) e, por pessoa, o conjunto
+  de equipamentos da atualização geral dela, de onde saem o progresso e a conclusão.
+- **A rodada diária**, uma entrada única atrás de tudo.
+
+Nada é cancelado, limpo ou reiniciado por um pedido novo: mudar de página várias vezes só
+reordena. Equipamento que falha (AutoLAB fora, projeção que não grava, erro inesperado) é
+registrado no log, avisado como falha daquele item e a fila segue. Na parada da API o
+`CancellationToken` interrompe o item em leitura, que é avisado como falha. A fila vive na
+memória do processo e vale para **uma instância só** da API: o que estava na fila se perde
+num reinício, e a tela pede de novo ao reconectar.
+
+A fila tem um **teto global** de equipamentos, `ReportLoad__MaxQueuedEquipment` (20000,
+de 1 a 1000000, conferido na subida), contando o que espera e o que está em leitura. Com a
+fila cheia, chave nova não entra; a que já está na fila continua aceitando interessado e
+subindo para a frente. Um pedido que não consegue pôr **nenhum** equipamento na fila
+responde **503** com o código `equipment-refresh-queue-full`; o que entra em parte responde
+202 só com o que entrou.
+
+**Um equipamento.** `POST /api/equipments/{id}/status/refresh` põe o equipamento na frente
+da fila e responde **202** com `{ accepted, pending }` (`pending` são os identificadores
+opacos que ficaram na fila). Ao ser atendido, lê os laudos assinados dele (os 24 de emissão
+mais recente que ainda não estão na projeção, contando todos os laudos de cada protocolo,
+que vêm de uma consulta agrupada a `vwDadosEnsaios` restrita aos protocolos autorizados do
+equipamento) e grava a situação, dentro do escopo de CNPJ do JWT: equipamento de outra
+empresa responde o mesmo 404 de equipamento inexistente. Sem a projeção neste ambiente
+responde 404 com o código `equipment-status-unavailable`, e com a fila cheia responde 503
+com `equipment-refresh-queue-full`. É o único pedido que **força a releitura** de quem já
+tem situação.
 `GET /api/equipments/{id}/status` devolve a situação, ou 204 quando o equipamento ainda não
 está na projeção.
 
-**Lote da página exibida.** `POST /api/equipments/status/refresh`, com
+**Página exibida.** `POST /api/equipments/status/refresh`, com
 `{ "ids": ["...", "..."] }` (os identificadores opacos da listagem), pede a situação dos
 equipamentos que a tela está mostrando e ainda não estão na projeção. O escopo é o do JWT:
 cada chave só é procurada nos CNPJs da sessão, e chave de outra empresa não acha análise
-nenhuma e não grava nada. Aceita de 1 a `ReportLoad__MaxEquipmentPerBatch` (100)
-identificadores; fora disso responde 400 com o código `too-many-equipment`, e identificador
-ilegível responde 400 com `invalid-identifier`. A API tira do lote o que já tem situação,
-põe o resto na fila da vaga e responde **202** com `{ accepted, alreadyRunning }`
-(`accepted` é quantas chaves ficaram para ler; `0` quer dizer que não haverá aviso). Um
-`BackgroundService` (`ReportRefreshBackgroundService`) acorda com a fila e atende os
-pedidos pela **mesma vaga** da rodada diária: um equipamento por vez, um PDF por vez, com a
-mesma pausa. Se uma rodada já estava em andamento, ela mesma atende. No fim, quem pediu
-recebe `carga.concluida`. Cada pedido confere de novo, na hora de atender, se o
-equipamento já ganhou situação, então o mesmo lote pedido duas vezes não consulta o
-AutoLAB duas vezes.
+nenhuma, não grava nada e é avisada como falha só a quem pediu. Aceita de 1 a
+`ReportLoad__MaxEquipmentPerBatch` (100) identificadores; fora disso responde 400 com o
+código `too-many-equipment`, e identificador ilegível responde 400 com
+`invalid-identifier`. A API tira do lote o que já tem situação, põe o resto **na frente da
+fila**, na ordem em que veio, e responde **202** com `{ accepted, pending }` (`accepted: 0`
+quer dizer que tudo já estava na projeção e não haverá aviso). Cada item confere de novo,
+na hora de ser atendido, se o equipamento já ganhou situação, então a mesma página pedida
+duas vezes não consulta o AutoLAB duas vezes. Com a fila cheia, `pending` traz só o que
+entrou, e o lote que não põe nada responde 503 com `equipment-refresh-queue-full`.
 
-**Demais equipamentos do cliente.** `POST /api/equipments/status/sync`, sem corpo, pede a
-carga dos CNPJs do JWT, até `ReportLoad__MaxCompaniesPerRefresh` (20) por pedido, e responde
-**202** com `{ accepted, alreadyRunning }` (`accepted` é quantos CNPJs entraram). A carga é
-a mesma da rodada diária, CNPJ por CNPJ, na mesma vaga e em segundo plano: lista os
-equipamentos, lê os PDFs assinados que ainda não foram lidos e grava a situação. Vale para
-CNPJ que não está ativo em `LoadScopes` (sem linha, a marca de progresso não é gravada e
-quem evita reler é o controle de leitura) e usa a marca do CNPJ ativo. Cada rodada de
-pedidos lê no máximo `ReportLoad__MaxPdfsPerRefresh` (500) PDFs; o que faltar entra no
-próximo pedido, e enquanto a carga do CNPJ não termina só ganham situação os equipamentos
-com laudo lido. Com rodada em andamento, quem pede vira interessado e o CNPJ é atendido
-no fim dela, sem abrir outra. Os dois endpoints respondem 404
-`equipment-status-unavailable` sem a projeção.
+**Atualização geral.** `POST /api/equipments/status/sync`, sem corpo, primeiro busca **só
+os identificadores** dos equipamentos dos CNPJs do JWT (até
+`ReportLoad__MaxCompaniesPerRefresh`, 20, CNPJs por pedido), numa consulta leve e só de
+leitura a `vwDadosEnsaios`, restrita aos protocolos autorizados, agrupada pela mesma chave
+da listagem, **na mesma ordem padrão da listagem** (análise mais recente primeiro, depois a
+chave) e com `TOP` (`ReportLoad__MaxEquipmentPerRefresh`, 5000, limitado ainda por
+`AutoLab__MaxRowsPerQuery`). Nenhum PDF é lido antes de a lista de identificadores estar na
+fila. Dessa lista a API tira, numa consulta ao PortalStore, **o que já tem situação na
+projeção**: só os equipamentos que faltam vão para a fila, e nenhum equipamento já
+projetado gera consulta ao AutoLAB. Cada chave que falta e não está na fila entra **atrás**,
+na ordem da lista; a que já está só ganha o interessado. Os itens da atualização geral
+entram como "só se faltar": o consumidor confere a situação no PortalStore antes de tocar
+o AutoLAB, e o que ganhou situação enquanto esperava é só avisado. A resposta é **202** com
+`{ running, done, total }`, e o `total` conta **só o que entrou na fila**. Se nada falta,
+não há rodada: a resposta vem com `running: false` e não haverá aviso de conclusão. Quem
+pede com a fila já andando vira interessado só no que ainda falta: o que outra atualização
+geral em andamento do mesmo escopo já leu não entra de novo. A leitura de cada equipamento
+é a mesma do pedido de um equipamento (PDF já lido não é lido de novo). Fonte de ensaios
+fora responde 502, e fila cheia sem nenhum item aceito responde 503 com
+`equipment-refresh-queue-full`. `GET /api/equipments/status/sync` devolve o andamento da atualização geral de
+quem pergunta (`{ running, done, total }`, `running: false` quando não há nenhuma), e é a
+fonte de verdade da tela depois de trocar de página, recarregar ou reconectar. Os três
+endpoints respondem 404 `equipment-status-unavailable` sem a projeção.
+
+**Rodada diária pela mesma fila.** A rodada diária não tem vaga própria: ela entra na
+**mesma fila**, como uma entrada única com a prioridade mais baixa, e é o mesmo consumidor
+que a executa, quando não há equipamento esperando. Ela continua sendo a carga incremental
+por CNPJ (um lote de relatórios por vez a partir da marca de progresso), porque quebrar a
+carga em um item por equipamento trocaria uma consulta por lote por várias consultas por
+equipamento todos os dias e perderia a marca. Para não segurar quem está na tela, a rodada
+**cede a vez entre um PDF e outro**: depois de cada PDF (e entre um CNPJ e outro) o
+consumidor atende tudo o que os usuários puseram na fila e só então volta à rodada. Um
+pedido visível espera, no pior caso, um PDF e a pausa. Pedido que chega no meio da rodada
+nunca abre uma leitura paralela.
 
 **Avisos em tempo real.** `GET /api/events` é um fluxo `text/event-stream`
-(`TypedResults.ServerSentEvents`), autenticado pelo mesmo `Authorization: Bearer`. O evento
-`carga.concluida`, com `{ status, at, reportsRead }` (`status` é `success` ou `failure`), vai
-só para quem pediu a atualização. O fluxo manda um evento `ping` a cada 20 s, fecha em 30
-minutos, aceita até 5 conexões por pessoa (a sexta responde 429) e reenvia o que a conexão
-perdeu quando ela volta com `Last-Event-ID`, ou manda `recarregar` quando o histórico não
-alcança (`RealTime__*`).
+(`TypedResults.ServerSentEvents`), autenticado pelo mesmo `Authorization: Bearer`. A
+conexão guarda o `sub` e os CNPJs do JWT. Os eventos da fila:
+
+- `equipamento.atualizado`, com `{ id, previous, current, row, failed }`, a cada equipamento
+  concluído. Vai para **todos os inscritos que têm o CNPJ daquele equipamento no escopo** e
+  para quem pediu aquele item. Item que falha sem situação gravada vai só para quem pediu.
+
+  ```json
+  {
+    "id": "VFItMg",
+    "previous": "normal",
+    "current": "alerta",
+    "row": {
+      "id": "VFItMg", "serialNumber": "TR-2", "tag": "TR-2", "equipmentTag": null, "type": null,
+      "location": null, "company": "EMPRESA DE ENERGIA", "identification": "LACTEC-00002/2026",
+      "reportCount": 2, "mostRecentReportDate": "2026-10-01", "nameplateKnown": false,
+      "status": {
+        "overall": "alerta", "chromatography": { "conformity": "alerta", "resultLabel": "Atenção" },
+        "physicalChemical": null, "lastReportDate": "2026-10-02",
+        "updatedAt": "2026-11-10T12:00:00Z", "sortKey": "..."
+      }
+    },
+    "failed": false
+  }
+  ```
+
+  - `id` é o identificador opaco da listagem.
+  - `previous` é a situação geral que o equipamento tinha na projeção **antes** desta
+    gravação, ou `null` se ele ainda não estava nela. É lida na mesma operação que grava a
+    situação (`SaveStatusesAsync` já carrega a linha para atualizá-la e devolve o que havia),
+    sem consulta a mais ao AutoLAB nem ao banco do portal.
+  - `current` é a situação geral de agora. `previous` diferente de `current` é o que move
+    as contagens: menos um em `previous` (se houver), mais um em `current`. Equipamento que
+    já tinha situação e foi atendido sem releitura sai com os dois iguais.
+  - `row` é a linha pronta, **idêntica** à que `GET /api/equipments?status=` devolve para o
+    equipamento (mesma função monta as duas), para a tela inserir sem pedir nada.
+  - Item que falha sai com `failed: true` e `previous`, `current` e `row` nulos: nada foi
+    gravado, então nenhuma contagem muda e a situação que ele tinha, se tinha, continua
+    valendo.
+- `carga.progresso`, com `{ running, done, total }`, a cada equipamento concluído da
+  atualização geral de uma pessoa, só para ela.
+- `carga.concluida`, com `{ status, at, done, total, reportsRead }` (`status` é `success`
+  ou `failure`, este quando algum item da pessoa falhou), quando terminam os itens que
+  aquela pessoa pediu na atualização geral, só para ela.
+
+O fluxo manda um evento `ping` a cada 20 s, fecha em 30 minutos, aceita até 5 conexões por
+pessoa (a sexta responde 429) e reenvia o que a conexão perdeu quando ela volta com
+`Last-Event-ID`, ou manda `recarregar` quando o histórico não alcança (`RealTime__*`). O
+histórico guarda 200 eventos: uma atualização geral grande passa disso, e quem reconecta
+depois recebe `recarregar` e confere o estado pelo `GET`.
 
 **Listagem.** `GET /api/equipments` devolve `status` em cada linha
-(`{ overall, chromatography, physicalChemical, lastReportDate, updatedAt }`), ou `null`
-quando o equipamento ainda não está na projeção. Com `?status=` (`nao-conforme`, `alerta`,
+(`{ overall, chromatography, physicalChemical, lastReportDate, updatedAt, sortKey }`), ou
+`null` quando o equipamento ainda não está na projeção. `sortKey` é a posição da linha na
+ordem da lista filtrada, num texto só: comparar dois `sortKey` como texto, em ordem
+crescente, dá a mesma ordem do `?status=` (data do último laudo lido, depois data do laudo
+mais recente, as duas da mais nova para a mais antiga e com a hora inteira, depois a chave
+do equipamento). Existe porque as datas viajam em ano-mês-dia e dois laudos do mesmo dia
+empatariam na tela; com ele, quem recebe `equipamento.atualizado` põe a linha no lugar
+certo sem repetir a regra. É um valor opaco: só serve para comparar. Com `?status=` (`nao-conforme`, `alerta`,
 `normal`, `sem-laudo` ou `sem-classificacao`) a página e o filtro saem de **uma consulta
 local à projeção**, sem tocar o AutoLAB, e a busca vale sobre série, TAG e identificação.
 Esse filtro só enxerga equipamento que já está na projeção. Valor fora da lista responde 400.
+
+**Contagem por situação.** `GET /api/equipments/status/counts` devolve quantos equipamentos
+da projeção estão em cada situação geral, sempre com as cinco chaves:
+
+```json
+{ "nao-conforme": 60, "alerta": 12, "normal": 180, "sem-laudo": 4, "sem-classificacao": 0 }
+```
+
+Sai de **uma consulta agregada** (`GROUP BY OverallStatus`) a `portal.EquipmentStatuses`,
+sem tocar o AutoLAB, dentro do escopo de CNPJ do JWT. O `?search=` opcional é a mesma busca
+da listagem filtrada (série, TAG e identificação, até 100 caracteres; acima disso responde
+400 `invalid-search`), então cada número é o total que `?status=` devolveria com a mesma
+busca. **Equipamento que ainda não está na projeção não entra em nenhuma contagem**: a soma
+pode ser menor que o total da listagem sem filtro. Sem o PortalStore configurado todas as
+contagens vêm zeradas, como o filtro vem vazio. Na fonte `backend-lab` responde 404
+`equipment-status-unavailable`, e com o banco do portal fora do ar responde 502
+`equipment-status-store-unavailable`, os mesmos tratamentos do `?status=`.
 
 **Ativar um CNPJ.** A carga só percorre os CNPJs com `Active = 1` em `portal.LoadScopes`, e
 a tabela nasce vazia. Para ativar, no banco do portal (CNPJ sem máscara):

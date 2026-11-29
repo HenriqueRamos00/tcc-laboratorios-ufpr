@@ -37,7 +37,7 @@ public interface IReportProjectionStore
 
     Task SaveReadingAsync(StoredReading reading, CancellationToken cancellationToken);
 
-    Task SaveStatusesAsync(
+    Task<IReadOnlyList<StatusChange>> SaveStatusesAsync(
         string cnpj,
         IReadOnlyCollection<EquipmentStatus> statuses,
         CancellationToken cancellationToken);
@@ -52,5 +52,10 @@ public interface IReportProjectionStore
         OverallStatus status,
         EquipmentSearch? search,
         PageRequest page,
+        CancellationToken cancellationToken);
+
+    Task<IReadOnlyDictionary<OverallStatus, int>> CountStatusesAsync(
+        IReadOnlyCollection<string> cnpjs,
+        EquipmentSearch? search,
         CancellationToken cancellationToken);
 }

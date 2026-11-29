@@ -285,6 +285,14 @@ public sealed class LabResultsConsultationTests
             return _loaded.GetAnalysesAsync(scope, search, equipmentPage, cancellationToken);
         }
 
+        public Task<IReadOnlyList<string>> GetEquipmentKeysAsync(
+            CompanyScope scope,
+            int top,
+            CancellationToken cancellationToken)
+        {
+            return _loaded.GetEquipmentKeysAsync(scope, top, cancellationToken);
+        }
+
         public Task<Page<SampleAnalysis>> GetAnalysesOfEquipmentAsync(
             CompanyScope scope,
             string equipmentKey,

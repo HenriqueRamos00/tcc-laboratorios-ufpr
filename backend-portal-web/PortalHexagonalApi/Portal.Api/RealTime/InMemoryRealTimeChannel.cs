@@ -1,6 +1,6 @@
 using System.Threading.Channels;
 
-using Portal.Application.RealTime;
+using Portal.Application.Visibility;
 
 namespace Portal.Api.RealTime;
 
@@ -48,8 +48,10 @@ public sealed class RealTimeSubscription : IDisposable
     }
 }
 
-public sealed class InMemoryRealTimeChannel : IRealTimeChannel
+public sealed class InMemoryRealTimeChannel
 {
+    private static readonly IReadOnlySet<string> EmptySet = new HashSet<string>(StringComparer.Ordinal);
+
     private readonly int _historySize;
     private readonly int _maxPerUser;
     private readonly int _capacityPerConnection;
@@ -65,8 +67,11 @@ public sealed class InMemoryRealTimeChannel : IRealTimeChannel
         _capacityPerConnection = Math.Max(1, options.CapacityPerConnection);
     }
 
-    public RealTimeSubscription? TryOpen(string userKey, long lastEventReceived)
+    public RealTimeSubscription? TryOpen(string userKey, CompanyScope scope, long lastEventReceived)
     {
+        ArgumentNullException.ThrowIfNull(scope);
+
+        Audience listener = new(userKey, scope);
         Channel<RealTimeEvent> channel = Channel.CreateBounded<RealTimeEvent>(
             new BoundedChannelOptions(_capacityPerConnection)
             {
@@ -83,8 +88,8 @@ public sealed class InMemoryRealTimeChannel : IRealTimeChannel
 
             if (open >= _maxPerUser) return null;
 
-            RealTimeResume resume = ResumeOf(userKey, lastEventReceived);
-            _subscribers[id] = new Subscriber(userKey, channel.Writer);
+            RealTimeResume resume = ResumeOf(listener, lastEventReceived);
+            _subscribers[id] = new Subscriber(userKey, listener, channel.Writer);
 
             return new RealTimeSubscription(channel.Reader, resume, () => Release(id, channel.Writer));
         }
@@ -92,7 +97,13 @@ public sealed class InMemoryRealTimeChannel : IRealTimeChannel
 
     public void Publish(string name, string dataJson, IReadOnlySet<string> userKeys)
     {
+        Publish(name, dataJson, userKeys, EmptySet);
+    }
+
+    public void Publish(string name, string dataJson, IReadOnlySet<string> userKeys, IReadOnlySet<string> cnpjs)
+    {
         ArgumentNullException.ThrowIfNull(userKeys);
+        ArgumentNullException.ThrowIfNull(cnpjs);
 
         string safeName = WithoutLineBreaks(name);
         string safeData = WithoutLineBreaks(dataJson);
@@ -100,20 +111,21 @@ public sealed class InMemoryRealTimeChannel : IRealTimeChannel
         lock (_lock)
         {
             RealTimeEvent published = new(++_lastId, safeName, safeData);
-            _history.AddLast(new Published(published, userKeys));
+            Published record = new(published, userKeys, cnpjs);
+            _history.AddLast(record);
 
             while (_history.Count > _historySize) _history.RemoveFirst();
 
             foreach (Subscriber subscriber in _subscribers.Values)
             {
-                if (!userKeys.Contains(subscriber.UserKey)) continue;
+                if (!record.IsFor(subscriber.Listener)) continue;
 
                 if (!subscriber.Writer.TryWrite(published)) subscriber.Writer.TryComplete();
             }
         }
     }
 
-    private RealTimeResume ResumeOf(string userKey, long lastEventReceived)
+    private RealTimeResume ResumeOf(Audience listener, long lastEventReceived)
     {
         if (lastEventReceived <= 0) return new RealTimeResume(false, []);
 
@@ -125,7 +137,7 @@ public sealed class InMemoryRealTimeChannel : IRealTimeChannel
         return new RealTimeResume(
             false,
             [.. _history
-                .Where(published => published.Event.Id > lastEventReceived && published.UserKeys.Contains(userKey))
+                .Where(published => published.Event.Id > lastEventReceived && published.IsFor(listener))
                 .Select(published => published.Event)]);
     }
 
@@ -144,7 +156,15 @@ public sealed class InMemoryRealTimeChannel : IRealTimeChannel
         return string.IsNullOrEmpty(text) ? text : text.Replace('\r', ' ').Replace('\n', ' ');
     }
 
-    private sealed record Subscriber(string UserKey, ChannelWriter<RealTimeEvent> Writer);
+    private sealed record Audience(string UserKey, CompanyScope Scope);
 
-    private sealed record Published(RealTimeEvent Event, IReadOnlySet<string> UserKeys);
+    private sealed record Subscriber(string UserKey, Audience Listener, ChannelWriter<RealTimeEvent> Writer);
+
+    private sealed record Published(RealTimeEvent Event, IReadOnlySet<string> UserKeys, IReadOnlySet<string> Cnpjs)
+    {
+        public bool IsFor(Audience listener)
+        {
+            return UserKeys.Contains(listener.UserKey) || listener.Scope.Cnpjs.Any(Cnpjs.Contains);
+        }
+    }
 }

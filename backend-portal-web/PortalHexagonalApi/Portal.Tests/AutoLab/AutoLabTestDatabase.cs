@@ -16,9 +16,9 @@ namespace Portal.Tests.AutoLab;
 
 internal sealed class AutoLabTestDatabase : IDisposable
 {
-    private const string Schema = """
-        ATTACH DATABASE ':memory:' AS dbo;
+    private const string ConnectionString = "Data Source=:memory:;Pooling=False";
 
+    private const string Schema = """
         CREATE TABLE dbo.vwDadosEnsaios (
             Identificacao TEXT COLLATE Latin1_General_CI_AS NULL,
             ProtocoloLactec TEXT COLLATE Latin1_General_CI_AS NULL,
@@ -121,23 +121,20 @@ internal sealed class AutoLabTestDatabase : IDisposable
 
     private static readonly string[] BinaryColumns = ["Content", "PdfLiberado"];
 
+    private readonly string _attachment =
+        $"ATTACH DATABASE 'file:autolab-{Guid.NewGuid():N}?mode=memory&cache=shared' AS dbo";
+
     private readonly SqliteConnection _connection;
+    private volatile bool _disposed;
     private readonly Dictionary<string, Guid> _clients = new(StringComparer.Ordinal);
     private readonly Dictionary<(string Company, string QuoteCode), Guid> _requests = [];
     private readonly HashSet<(string Protocol, string Company)> _linkedProtocols = [];
 
     public AutoLabTestDatabase()
     {
-        _connection = new SqliteConnection("Data Source=:memory:");
+        _connection = new SqliteConnection(ConnectionString);
         _connection.Open();
-        _connection.CreateCollation(
-            AutoLabQueries.OrdinalCollation,
-            (left, right) => string.CompareOrdinal(left, right));
-
-        _connection.CreateCollation(
-            AutoLabQueries.CaseInsensitiveCollation,
-            (left, right) => string.Compare(
-                left.TrimEnd(' '), right.TrimEnd(' '), StringComparison.OrdinalIgnoreCase));
+        Prepare(_connection);
 
         using SqliteCommand command = _connection.CreateCommand();
         command.CommandText = Schema;
@@ -179,9 +176,9 @@ internal sealed class AutoLabTestDatabase : IDisposable
     public void Configure(DbContextOptionsBuilder options)
     {
         options
-            .UseSqlite(_connection)
+            .UseSqlite(ConnectionString)
             .UseQueryTrackingBehavior(QueryTrackingBehavior.NoTracking)
-            .AddInterceptors(new CommandRecorder(Commands));
+            .AddInterceptors(new PreparedConnections(Prepare), new CommandRecorder(Commands));
     }
 
     public AutoLabCompanyRecordsSource CompanyRecords(AutoLabDbContext context, AutoLabQueryLimits? limits = null)
@@ -439,6 +436,7 @@ internal sealed class AutoLabTestDatabase : IDisposable
 
     public void Dispose()
     {
+        _disposed = true;
         _connection.Dispose();
     }
 
@@ -455,6 +453,24 @@ internal sealed class AutoLabTestDatabase : IDisposable
             JsonValueKind.String when BinaryColumns.Contains(column.Name) => Convert.FromBase64String(value.GetString()!),
             _ => value.GetString()
         };
+    }
+
+    private void Prepare(SqliteConnection connection)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+
+        connection.CreateCollation(
+            AutoLabQueries.OrdinalCollation,
+            (left, right) => string.CompareOrdinal(left, right));
+
+        connection.CreateCollation(
+            AutoLabQueries.CaseInsensitiveCollation,
+            (left, right) => string.Compare(
+                left.TrimEnd(' '), right.TrimEnd(' '), StringComparison.OrdinalIgnoreCase));
+
+        using SqliteCommand attach = connection.CreateCommand();
+        attach.CommandText = _attachment;
+        attach.ExecuteNonQuery();
     }
 
     private static string Text(Guid value)
@@ -476,6 +492,23 @@ internal sealed class AutoLabTestDatabase : IDisposable
         command.ExecuteNonQuery();
     }
 
+    private sealed class PreparedConnections(Action<SqliteConnection> prepare) : DbConnectionInterceptor
+    {
+        public override void ConnectionOpened(DbConnection connection, ConnectionEndEventData eventData)
+        {
+            prepare((SqliteConnection)connection);
+        }
+
+        public override Task ConnectionOpenedAsync(
+            DbConnection connection,
+            ConnectionEndEventData eventData,
+            CancellationToken cancellationToken = default)
+        {
+            prepare((SqliteConnection)connection);
+            return Task.CompletedTask;
+        }
+    }
+
     private sealed class CommandRecorder : DbCommandInterceptor
     {
         private readonly List<string> _commands;
@@ -490,7 +523,7 @@ internal sealed class AutoLabTestDatabase : IDisposable
             CommandEventData eventData,
             InterceptionResult<DbDataReader> result)
         {
-            _commands.Add(command.CommandText);
+            Record(command);
             return result;
         }
 
@@ -500,8 +533,13 @@ internal sealed class AutoLabTestDatabase : IDisposable
             InterceptionResult<DbDataReader> result,
             CancellationToken cancellationToken = default)
         {
-            _commands.Add(command.CommandText);
+            Record(command);
             return ValueTask.FromResult(result);
+        }
+
+        private void Record(DbCommand command)
+        {
+            lock (_commands) _commands.Add(command.CommandText);
         }
     }
 }

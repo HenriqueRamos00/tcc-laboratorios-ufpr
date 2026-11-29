@@ -4,20 +4,20 @@
       <button
         type="button"
         data-tour="equipamentos-atualizar"
-        class="inline-flex items-center gap-2 rounded-lg bg-lactec-primary px-4 py-2
-               text-sm font-semibold text-lactec-on-primary hover:bg-lactec-primary-strong
+        class="inline-flex items-center gap-2 whitespace-nowrap rounded-lg bg-lactec-primary px-4 py-2
+               text-sm font-semibold tabular-nums text-lactec-on-primary hover:bg-lactec-primary-strong
                focus-visible:outline-2 focus-visible:outline-offset-2
                focus-visible:outline-lactec-primary disabled:cursor-progress
                disabled:hover:bg-lactec-primary"
         title="Atualizar a situação dos demais equipamentos da empresa"
-        [disabled]="syncingAll()"
-        [attr.aria-busy]="syncingAll()"
+        [disabled]="syncBusy()"
+        [attr.aria-busy]="syncBusy()"
         (click)="syncAll()"
       >
-        {{ syncingAll() ? 'Atualizando…' : 'Atualizar' }}
+        {{ syncLabel() }}
         <mat-icon
           class="icone-16 motion-reduce:animate-none"
-          [class.animate-spin]="syncingAll()"
+          [class.animate-spin]="syncBusy()"
           aria-hidden="true"
         >sync</mat-icon>
       </button>
@@ -39,25 +39,20 @@
   [(termo)]="searchTerm"
 />
 
-<label
-  data-tour="equipamentos-situacao"
-  class="mt-4 flex w-fit items-center gap-2 text-sm text-lactec-muted"
->
-  Situação
-  <select
-    class="h-10 rounded-lg border border-lactec-line-control bg-lactec-paper px-3
-           text-sm text-lactec-ink hover:border-lactec-muted focus:border-lactec-primary
-           focus:outline-none focus:ring-1 focus:ring-lactec-primary"
-    (change)="chooseStatus($event)"
-  >
-    <option value="" [selected]="statusFilter() === null">Todas</option>
-    @for (option of statusOptions; track option.value) {
-      <option [value]="option.value" [selected]="option.value === statusFilter()">
-        {{ option.label }}
-      </option>
-    }
-  </select>
-</label>
+@if (!unavailable() && !filterUnavailable()) {
+  <app-status-filter
+    data-tour="equipamentos-situacao"
+    class="mt-4"
+    label="Filtrar equipamentos pela situação"
+    singular="equipamento"
+    plural="equipamentos"
+    hint="As quantidades por situação contam só os equipamentos com laudos já lidos. Em Todos está a lista completa."
+    [options]="filterOptions()"
+    [loading]="filterLoading()"
+    [selected]="statusFilter()"
+    (selectedChange)="chooseStatus($event)"
+  />
+}
 
 @if (unavailable()) {
   <app-empty-state
@@ -96,7 +91,7 @@
       <app-equipment-status
         [status]="equipment.status ?? null"
         [subject]="equipment.equipmentTag ?? equipment.tag"
-        [refreshing]="refreshing().has(equipment.id) || syncing().has(equipment.id)"
+        [refreshing]="pending().has(equipment.id)"
         [failed]="refreshFailed().has(equipment.id)"
         [refreshable]="!refreshUnavailable()"
         (refresh)="refresh(equipment)"

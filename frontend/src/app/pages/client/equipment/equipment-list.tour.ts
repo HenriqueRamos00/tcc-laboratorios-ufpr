@@ -18,7 +18,7 @@ export function equipmentListTour(): TourDefinition {
         target: 'equipamentos-situacao',
         side: 'bottom',
         title: 'Filtrar pela situação',
-        text: 'Mostra só os equipamentos não conformes, em alerta, normais ou sem laudo, conforme a cor do resultado nos laudos assinados.',
+        text: 'Cada botão traz quantos equipamentos estão em cada situação, conforme a cor do resultado nos laudos assinados. Clique num botão para ver só os equipamentos dele e clique de novo para voltar à lista completa. As quantidades contam só os equipamentos com laudos já lidos.',
       },
       {
         id: 'tabela',

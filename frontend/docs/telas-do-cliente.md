@@ -76,7 +76,8 @@ tratada como a fonte correta:
 
 ## Situação dos equipamentos pelos laudos assinados
 
-A listagem (`/cliente/equipamentos`) tem a coluna **Situação** e o filtro de mesmo nome.
+A listagem (`/cliente/equipamentos`) tem a coluna **Situação** e, acima da tabela, o filtro
+por situação em botões com a contagem de cada uma.
 
 - **Classificação pela cor.** A situação vem da cor com que o laudo assinado pinta a célula
   RESULTADO: verde é Normal, amarelo é Alerta, vermelho é Não conforme. O texto do rótulo
@@ -111,42 +112,131 @@ A listagem (`/cliente/equipamentos`) tem a coluna **Situação** e o filtro de m
   "Tentar de novo" e o aviso "Não foi possível atualizar a situação de ..." vai para o
   leitor de tela (`role="alert"`, `sr-only`). A tabela de ensaios da tela de indicadores usa
   o mesmo `app-status-pill` na coluna de classificação.
-- **Sincronização automática.** Ao exibir uma página da lista, as linhas visíveis que a API
-  devolveu com `status: null` são pedidas sozinhas, num único
-  `POST /api/equipments/status/refresh` com os identificadores da página (em fatias de 100,
-  o teto da API). As linhas ficam em "Atualizando" e a API responde 202 na hora. Quando o
-  aviso `carga.concluida` chega em `GET /api/events`, a página é recarregada em silêncio e
-  cada linha troca para a pílula. A tela guarda as chaves que já pediu: mudar de página, de
-  busca ou de filtro e voltar não repete o pedido da mesma chave. Resposta com
-  `accepted: 0` (tudo já estava na projeção) recarrega sem esperar aviso; aviso que não
-  chega em 2 minutos também. Linha que continua sem situação depois disso fica com o botão
-  Atualizar. Linha sem o campo `status` (API sem a projeção) não entra no lote.
-- **Atualizar da linha.** O clique faz `POST /api/equipments/{id}/status/refresh` e o botão
-  passa a "Atualizando". Se a resposta já traz a situação, a pílula entra na hora. Se outra
-  rodada da carga estava em andamento (`alreadyRunning`), a linha espera o aviso
-  `carga.concluida` e então busca `GET /api/equipments/{id}/status`. Conexão que cai ou
-  aviso que não chega em 2 minutos caem na mesma consulta. Ambiente sem a projeção recolhe
-  o botão de todas as linhas e o do título.
+- **Fila da página exibida.** Ao exibir uma página da lista, as linhas visíveis que a API
+  devolveu com `status: null` são pedidas sozinhas e **na hora**, sem esperar a conexão de
+  avisos, num único `POST /api/equipments/status/refresh` com os identificadores da página
+  (em fatias de 100, o teto da API). Assim a fila anda mesmo quando os avisos não abrem
+  (429 por abas demais, rede que barra o fluxo), e o resultado aparece na próxima carga da
+  lista. A API põe esses equipamentos **na frente da fila** e responde 202 com
+  `{ accepted, pending }`; as linhas de `pending` ficam em "Atualizando", e é a resposta do
+  servidor que diz quais estão na fila. Mudar de página, de busca ou de filtro pede a
+  página nova (uma vez por carregamento): isso só reordena a fila no servidor, não
+  interrompe nem repete nada, e os eventos nunca disparam pedido. Identificador que o
+  servidor diz já ter situação recarrega a página em silêncio, uma vez. Linha sem o campo
+  `status` (API sem a projeção) não entra no lote.
+- **Cada linha escuta o próprio equipamento.** A fila lê um equipamento por vez e, a cada
+  um concluído, a API manda `equipamento.atualizado`
+  (`{ id, previous, current, row, failed }`) em `GET /api/events`: a situação que o
+  equipamento tinha antes (`null` se ainda não tinha), a de agora e a linha pronta, igual à
+  da lista filtrada. A linha com aquele `id` troca para a pílula de `row.status` na hora,
+  sem recarregar a lista; evento de outro equipamento não mexe nas linhas. Se o item
+  falhou (`row` nulo), a linha volta ao botão, que passa a dizer "Tentar de novo". Não há
+  teto de tempo: a linha fica em "Atualizando" até o evento dela chegar.
+- **Contagens e linhas ao vivo.** A tela usa o próprio evento, sem pedir nada ao servidor:
+  - **Contagem.** Sem busca digitada, quando `previous` é diferente de `current` o botão
+    de `previous` perde um (se havia) e o de `current` ganha um, na hora. Evento com as
+    duas iguais, ou de item que falhou, não muda número nenhum. **Todos não muda com
+    evento**: ele é o total da lista completa, que já conta o equipamento antes de ele ter
+    situação; ganhar situação só o faz entrar num dos outros botões.
+  - **Com busca digitada** a tela não sabe se o equipamento do evento bate com a busca,
+    então não soma: pede `GET /api/equipments/status/counts` com a busca, agrupando o que
+    chegar em `STATUS_COUNT_REFRESH_MS` (2 s) num pedido só. Nesse caso a lista filtrada
+    e o total dela também não mudam com o evento, só a pílula das linhas visíveis.
+  - **Conferência.** A contagem é pedida de novo ao servidor, de imediato, em
+    `carga.concluida`, na conexão e em cada reconexão do canal, em `recarregar` e nas
+    recargas em silêncio da página. É o que corrige a deriva de um evento perdido. Se um
+    evento chega enquanto uma conferência está em viagem, a tela soma na hora e marca outra
+    conferência (2 s), porque não dá para saber se a resposta já o incluía.
+  - **Linha que entra no filtro.** Com filtro de situação ativo e sem busca, equipamento
+    cuja situação passa a ser a do filtro soma um no total da lista ("X-Y de N" e janela
+    de páginas). Se a página exibida tem menos linhas que o tamanho da página, a linha de
+    `row` é inserida **na posição da ordenação**, comparando `status.sortKey` com o das
+    linhas da página, que é a mesma ordem do servidor. Na página 2 em diante, se a linha
+    viria antes da primeira exibida, ela pertence a uma página anterior e não é inserida.
+    Página cheia nunca ganha linha: só o total muda.
+  - **Linha que sai do filtro.** Fica onde está, com a pílula nova, até a próxima recarga,
+    para a lista não pular debaixo do mouse; o total do filtro diminui. Se ela voltar à
+    situação do filtro, o total sobe de novo e a linha não é duplicada.
+  - **Sem filtro** nada muda além da pílula da linha visível: o total da lista é o de
+    Todos.
+  - **Sem piscar.** As inserções não passam pelo estado de carregamento da tabela e as
+    linhas existentes mantêm os mesmos elementos (`trackBy` pelo `id`); a única mudança de
+    posição é a das linhas abaixo da que entrou.
+- **Atualizar da linha.** O clique faz `POST /api/equipments/{id}/status/refresh`, que põe
+  o equipamento na frente da fila e responde 202; o botão passa a "Atualizando" e a pílula
+  entra com o evento daquele equipamento. Um segundo clique na mesma linha não abre outro
+  pedido. Ambiente sem a projeção recolhe o botão de todas as linhas e o do título.
 - **Atualizar do título.** Na linha do título, à direita, um botão primário (o mesmo estilo
-  de "Ver Detalhes", com o ícone `sync` à direita) faz `POST /api/equipments/status/sync`,
-  que pede a leitura dos laudos dos demais equipamentos do cliente, em todos os CNPJs da
-  sessão. A API responde 202 e trabalha em segundo plano; se já havia rodada, quem pediu
-  entra como interessado. O botão mostra "Atualizando…" até o aviso `carga.concluida`, e
-  então a lista é recarregada e a página volta a pedir sozinha o que continuou sem
-  situação. Sem aviso em 15 minutos o botão volta e a lista é recarregada. Falha mostra
-  "Não foi possível atualizar." abaixo do botão.
-- **Uma conexão de avisos.** Os pedidos em andamento dividem uma conexão com
-  `GET /api/events`, aberta antes do primeiro pedido para o aviso não se perder.
+  de "Ver Detalhes", com o ícone `sync` à direita) faz `POST /api/equipments/status/sync`:
+  a API busca só os identificadores dos equipamentos do cliente, na ordem da lista, e põe
+  na fila só os que ainda não têm situação. Enquanto o pedido não responde, o botão fica
+  `disabled` e `aria-busy`, com o ícone girando, mas o texto continua "Atualizar": ele só
+  vira **"Atualizando… X de Y"** quando o servidor responde (no `POST` ou no `GET` do
+  estado) que há atualização geral em andamento. Y é o que entrou na fila; se nada falta, a
+  resposta vem com `running: false` e o botão volta a "Atualizar" na hora. O X anda com
+  `carga.progresso` a cada equipamento lido, e as linhas da página vão trocando para a
+  pílula uma a uma. Quando chega `carga.concluida` o
+  botão volta para "Atualizar" e a lista é recarregada em silêncio. Trocar de página não
+  altera esse estado. Não há teto de tempo: o fim vem do aviso. Falha no pedido, ou
+  conclusão com algum equipamento que falhou, mostra "Não foi possível atualizar." abaixo
+  do botão. Fila cheia no servidor (503) é uma falha de pedido como as outras: o botão da
+  linha ou do título volta e pode ser tentado de novo.
+- **Estado no servidor.** `GET /api/equipments/status/sync` (`{ running, done, total }`) é a
+  fonte de verdade do botão do título. A tela consulta ao abrir a conexão de avisos, a cada
+  reconexão e quando recebe `recarregar`; por isso o botão continua em "Atualizando… X de
+  Y" depois de sair da tela e voltar, ou de recarregar o navegador. Se a resposta do
+  pedido chega depois do aviso de conclusão, vale o que o `GET` disser.
+- **Uma conexão de avisos, com reconexão.** A tela abre uma conexão com `GET /api/events`
+  assim que a lista vem com o campo `status` (ou no primeiro clique). Como a página é
+  pedida antes de a conexão abrir, um equipamento pode terminar sem que o evento dele
+  chegue: por isso, **toda vez que a conexão abre ou reabre** (e quando recebe
+  `recarregar`), a tela recarrega a lista em silêncio, confere o estado pelo `GET` e pede
+  de novo as linhas que continuam sem situação (o servidor não duplica). A recarga
+  silenciosa não atropela uma carga da lista que já esteja em andamento. Conexão que cai,
+  que a API recusa ou encerra (30 minutos) é reaberta sozinha com `Last-Event-ID`, com
+  espera de 3 s que cresce até 30 s enquanto falha (`reconnectingServerEvents`). Enquanto
+  os avisos não abrem, as linhas pedidas ficam em "Atualizando" e o título mostra o último
+  andamento que o servidor informou.
 - **Avisos sem `EventSource`.** O `EventSource` do navegador não manda cabeçalho, e a API só
   aceita o token no `Authorization`. `services/server-events.ts` lê o fluxo pelo
   `HttpClient`, que passa pelo interceptor como as demais chamadas.
-- **Filtro.** Não conforme, Alerta, Normal, Sem laudo e Sem classificação. O filtro e a
-  paginação são feitos no servidor, numa consulta à projeção local (`?status=`), e só
-  alcançam equipamento que já teve os laudos lidos. Os demais aparecem em "Todas" e são
-  atualizados ao serem exibidos.
+- **Filtro em botões com a contagem.** No lugar do antigo `select`, uma linha de botões
+  acima da tabela (`app-status-filter`, em `shared/components/status-filter`): Todos, Não
+  conforme, Alerta, Normal, Sem laudo e, só quando a contagem é maior que zero, Sem
+  classificação. A ordem é a de `EQUIPMENT_STATUS_ORDER`, do pior para o melhor. Cada botão
+  tem o rótulo à esquerda e a quantidade à direita, e clicar filtra por aquela situação;
+  clicar de novo no botão ativo, ou em Todos, volta à lista completa. O filtro e a paginação
+  continuam no servidor, numa consulta à projeção local (`?status=`).
+  - **Cores.** Os botões de situação reaproveitam `STATUS_PILL_TONE_CLASS`, os mesmos pares
+    da pílula da tabela, então botão e pílula nunca divergem: Não conforme é branco sobre
+    `tarja-nao-conforme` (8,38:1), Alerta é `ink` sobre `tarja-alerta` (7,60:1), Normal é
+    branco sobre `tarja-normal` (6,47:1) e Sem laudo e Sem classificação são branco sobre
+    `muted` (4,91:1). Amarelo com texto branco não entra: daria 2,15:1. Todos não é
+    situação e fica em contorno (`ink` sobre `paper`, 16,33:1, borda `line-control`).
+  - **Escolhido sem depender da cor.** O botão ativo tem `aria-pressed="true"`, troca o
+    ícone de círculo vazio por `check_circle` e ganha um anel `ink` afastado do
+    preenchimento (15,06:1 contra o fundo da página). O foco é o contorno `primary` do
+    resto do portal, mais afastado que o anel (4,18:1 contra o fundo, 3,60:1 contra o anel).
+  - **Nome acessível.** Cada botão se anuncia com a situação e a quantidade ("Alerta: 12
+    equipamentos"), e o grupo é descrito pelo texto de apoio.
+  - **Tamanho e quebra.** `min-h-11` (44px) em qualquer largura, linha com `flex-wrap`, e
+    abaixo de `sm` os botões crescem para dividir a linha, sem rolagem horizontal. O
+    número usa `tabular-nums` num espaço de largura mínima fixa: enquanto a contagem
+    carrega entra um marcador do mesmo tamanho, e nada se desloca quando ela chega.
+  - **De onde vêm os números.** `GET /api/equipments/status/counts`, com a mesma busca da
+    lista. A contagem é pedida ao abrir e a cada mudança de busca; daí em diante ela anda
+    com os eventos e é conferida com o servidor nos momentos descritos em "Contagens e
+    linhas ao vivo". O número de Todos é o total da lista sem filtro; com filtro ativo e busca nova ele não é conhecido e sai
+    um traço ("quantidade indisponível"), como sai nas situações se a contagem falhar.
+  - **O que não entra.** As quantidades por situação contam só os equipamentos que já
+    tiveram os laudos lidos; os demais aparecem em Todos e são atualizados ao serem
+    exibidos. Por isso a soma dos botões pode ser menor que o Todos, e o texto de apoio
+    abaixo da linha diz isso. Onde a situação não existe (resposta 404
+    `equipment-status-unavailable`) a linha de botões some e a contagem não é pedida de novo.
 - **De onde vem o dado.** A API lê os laudos numa rodada diária às 06:00, só dos CNPJs
   ativados, e a primeira carga de um cliente grande leva mais de um dia. Os pedidos da
-  tela (página exibida, linha e título) entram na mesma vaga dessa rodada. A ativação de um
+  tela (página exibida, linha e título) entram numa fila que lê um equipamento por vez, e a
+  rodada diária passa pela mesma fila, atrás deles. A ativação de um
   CNPJ e as tabelas estão em `backend-portal-web/README.md`, seção "Situação dos
   equipamentos e carga dos laudos".
 

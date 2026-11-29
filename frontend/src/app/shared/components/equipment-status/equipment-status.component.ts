@@ -8,7 +8,15 @@ import {
   type StatusPillTone,
 } from '@shared/components/status-pill/status-pill.component';
 
-import { EQUIPMENT_STATUS_LABEL, type EquipmentStatus } from '@/app/model/equipment';
+import {
+  EQUIPMENT_STATUS_LABEL,
+  type EquipmentOverallStatus,
+  type EquipmentStatus,
+} from '@/app/model/equipment';
+
+export function equipmentStatusTone(overall: EquipmentOverallStatus | undefined): StatusPillTone {
+  return overall === 'normal' || overall === 'alerta' || overall === 'nao-conforme' ? overall : 'neutro';
+}
 
 @Component({
   selector: 'app-equipment-status',
@@ -46,8 +54,5 @@ export class EquipmentStatusComponent {
 
   protected readonly label = EQUIPMENT_STATUS_LABEL;
 
-  protected readonly tone = computed<StatusPillTone>(() => {
-    const overall = this.status()?.overall;
-    return overall === 'normal' || overall === 'alerta' || overall === 'nao-conforme' ? overall : 'neutro';
-  });
+  protected readonly tone = computed(() => equipmentStatusTone(this.status()?.overall));
 }

@@ -8,7 +8,7 @@ public sealed record ProjectionReading(
     IReadOnlyList<ReportReading> Readings,
     int ReportsRead,
     int ReportsUnreadable,
-    bool Projected);
+    StatusChange? Change);
 
 public sealed class EquipmentProjection
 {
@@ -53,8 +53,9 @@ public sealed class EquipmentProjection
 
         List<ReportReading> fresh = await ReadFreshAsync(scope, missing, pauseBetweenReports, cancellationToken);
 
-        bool projected = known is not null
-            && await RecordAsync(scope, equipment, known, fresh, now, cancellationToken);
+        StatusChange? change = known is null
+            ? null
+            : await RecordAsync(scope, equipment, known, fresh, now, cancellationToken);
 
         return new ProjectionReading(
             [.. wanted
@@ -63,7 +64,7 @@ public sealed class EquipmentProjection
                 .OfType<ReportReading>()],
             fresh.Count(reading => reading.Origin is not null),
             fresh.Count(reading => reading.Origin?.Outcome == ReportReadOutcome.Unreadable),
-            projected);
+            change);
     }
 
     private async Task<Dictionary<string, StoredReading>?> KnownAsync(
@@ -124,7 +125,7 @@ public sealed class EquipmentProjection
         return readings;
     }
 
-    private async Task<bool> RecordAsync(
+    private async Task<StatusChange?> RecordAsync(
         CompanyScope scope,
         ProjectedEquipment equipment,
         Dictionary<string, StoredReading> known,
@@ -169,21 +170,21 @@ public sealed class EquipmentProjection
                     cancellationToken);
             }
 
-            if (cnpj is null) return false;
+            if (cnpj is null) return null;
 
             IReadOnlyList<ReadSummary> summaries = await _store
                 .GetReadSummariesAsync(cnpj, equipment.Identifications, cancellationToken);
 
-            await _store.SaveStatusesAsync(
+            IReadOnlyList<StatusChange> changes = await _store.SaveStatusesAsync(
                 cnpj,
                 [EquipmentStatusRule.Of(cnpj, equipment, summaries, now)],
                 cancellationToken);
 
-            return true;
+            return changes.Count == 0 ? null : changes[^1];
         }
         catch (ReportProjectionUnavailableException)
         {
-            return false;
+            return null;
         }
     }
 

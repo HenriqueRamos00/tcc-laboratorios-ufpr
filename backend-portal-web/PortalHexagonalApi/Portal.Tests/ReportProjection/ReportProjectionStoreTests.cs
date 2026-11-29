@@ -70,6 +70,76 @@ public sealed class ReportProjectionStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task TheCountsAreGroupedByStatusInsideTheCompaniesOfTheScope()
+    {
+        await _store.Store().SaveStatusesAsync(
+            TestCompanies.EnergyCnpj,
+            [
+                Status("A-1", OverallStatus.NonConforming, new DateTime(2026, 3, 1)),
+                Status("A-2", OverallStatus.NonConforming, new DateTime(2026, 9, 1)),
+                Status("B-1", OverallStatus.Warning, new DateTime(2026, 9, 2)),
+                Status("C-1", OverallStatus.Normal, new DateTime(2026, 9, 3)),
+                Status("C-2", OverallStatus.Normal, new DateTime(2026, 9, 4)),
+                Status("C-3", OverallStatus.Normal, new DateTime(2026, 9, 5)),
+                Status("D-1", OverallStatus.NoReport, null)
+            ],
+            CancellationToken.None);
+        await _store.Store().SaveStatusesAsync(
+            TestCompanies.DistributorCnpj,
+            [
+                Status("X-1", OverallStatus.NonConforming, new DateTime(2026, 10, 1), TestCompanies.DistributorCnpj),
+                Status("X-2", OverallStatus.Unclassified, new DateTime(2026, 10, 2), TestCompanies.DistributorCnpj)
+            ],
+            CancellationToken.None);
+
+        IReadOnlyDictionary<OverallStatus, int> energy = await CountAsync([TestCompanies.EnergyCnpj]);
+        IReadOnlyDictionary<OverallStatus, int> both = await CountAsync(
+            [TestCompanies.EnergyCnpj, TestCompanies.DistributorCnpj]);
+
+        Assert.Equal(4, energy.Count);
+        Assert.Equal(2, energy[OverallStatus.NonConforming]);
+        Assert.Equal(1, energy[OverallStatus.Warning]);
+        Assert.Equal(3, energy[OverallStatus.Normal]);
+        Assert.Equal(1, energy[OverallStatus.NoReport]);
+        Assert.False(energy.ContainsKey(OverallStatus.Unclassified));
+        Assert.Equal(3, both[OverallStatus.NonConforming]);
+        Assert.Equal(1, both[OverallStatus.Unclassified]);
+        Assert.Empty(await CountAsync(["00000000000000"]));
+    }
+
+    [Fact]
+    public async Task TheCountsFollowTheSameSearchOfTheFilteredList()
+    {
+        await _store.Store().SaveStatusesAsync(
+            TestCompanies.EnergyCnpj,
+            [
+                Status("571289", OverallStatus.Normal, new DateTime(2026, 9, 1), tag: "TR-00011"),
+                Status("571300", OverallStatus.Warning, new DateTime(2026, 9, 2), tag: "RE-00002"),
+                Status("999", OverallStatus.Warning, new DateTime(2026, 9, 2), tag: "RE-00003"),
+                Status("123", OverallStatus.NoReport, null, identification: "LACTEC-07777/2026")
+            ],
+            CancellationToken.None);
+
+        IReadOnlyDictionary<OverallStatus, int> bySerial = await CountAsync([TestCompanies.EnergyCnpj], "571");
+        IReadOnlyDictionary<OverallStatus, int> byTag = await CountAsync([TestCompanies.EnergyCnpj], "RE-0");
+        IReadOnlyDictionary<OverallStatus, int> byIdentification = await CountAsync([TestCompanies.EnergyCnpj], "07777");
+
+        Assert.Equal(
+            [(OverallStatus.Warning, 1), (OverallStatus.Normal, 1)],
+            bySerial.OrderBy(pair => pair.Key).Select(pair => (pair.Key, pair.Value)));
+        Assert.Equal([(OverallStatus.Warning, 2)], byTag.Select(pair => (pair.Key, pair.Value)));
+        Assert.Equal([(OverallStatus.NoReport, 1)], byIdentification.Select(pair => (pair.Key, pair.Value)));
+        Assert.Empty(await CountAsync([TestCompanies.EnergyCnpj], "nada"));
+
+        foreach (OverallStatus status in Enum.GetValues<OverallStatus>())
+        {
+            Assert.Equal(
+                (await ListAsync(status, search: "571")).TotalCount,
+                bySerial.GetValueOrDefault(status));
+        }
+    }
+
+    [Fact]
     public async Task TheStatusOfAnEquipmentIsOnlySeenByItsCompany()
     {
         await _store.Store().SaveStatusesAsync(
@@ -81,6 +151,36 @@ public sealed class ReportProjectionStoreTests : IDisposable
             [TestCompanies.EnergyCnpj], ["571289", "outro"], CancellationToken.None));
         Assert.Empty(await _store.Store().GetStatusesAsync(
             [TestCompanies.DistributorCnpj], ["571289"], CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task SavingAStatusTellsWhatTheEquipmentHadBeforeInTheSameCompany()
+    {
+        await _store.Store().SaveStatusesAsync(
+            TestCompanies.DistributorCnpj,
+            [Status("571289", OverallStatus.Normal, new DateTime(2026, 8, 1), TestCompanies.DistributorCnpj)],
+            CancellationToken.None);
+
+        IReadOnlyList<StatusChange> first = await _store.Store().SaveStatusesAsync(
+            TestCompanies.EnergyCnpj,
+            [
+                Status("571289", OverallStatus.NoReport, null),
+                Status("TR-2", OverallStatus.Normal, new DateTime(2026, 9, 1))
+            ],
+            CancellationToken.None);
+        IReadOnlyList<StatusChange> second = await _store.Store().SaveStatusesAsync(
+            TestCompanies.EnergyCnpj,
+            [Status("571289", OverallStatus.Warning, new DateTime(2026, 9, 2))],
+            CancellationToken.None);
+
+        Assert.Equal(["571289", "TR-2"], first.Select(change => change.Current.Equipment.EquipmentKey));
+        Assert.All(first, change => Assert.Null(change.Previous));
+
+        StatusChange change = Assert.Single(second);
+        Assert.Equal(OverallStatus.NoReport, change.Previous?.Overall);
+        Assert.Null(change.Previous?.LastReportDate);
+        Assert.Equal(TestCompanies.EnergyCnpj, change.Previous?.Cnpj);
+        Assert.Equal(OverallStatus.Warning, change.Current.Overall);
     }
 
     [Fact]
@@ -173,6 +273,15 @@ public sealed class ReportProjectionStoreTests : IDisposable
 
         return _store.Store().ListStatusesAsync(
             [TestCompanies.EnergyCnpj], status, term, page ?? PageRequest.First, CancellationToken.None);
+    }
+
+    private Task<IReadOnlyDictionary<OverallStatus, int>> CountAsync(
+        IReadOnlyCollection<string> cnpjs,
+        string? search = null)
+    {
+        EquipmentSearch.TryCreate(search, out EquipmentSearch? term);
+
+        return _store.Store().CountStatusesAsync(cnpjs, term, CancellationToken.None);
     }
 
     private static string Key(EquipmentStatus status) => status.Equipment.EquipmentKey;

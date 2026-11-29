@@ -17,23 +17,23 @@ public sealed class UnavailableReportLoad : IReportLoad
     public Task<ReportLoadResult> RunDailyAsync(CancellationToken cancellationToken) =>
         Task.FromResult(NothingDone);
 
-    public Task<ReportLoadResult> RefreshEquipmentAsync(
-        CompanyScope scope,
-        string equipmentKey,
-        string userKey,
-        CancellationToken cancellationToken) =>
-        Task.FromResult(NothingDone);
+    public IReadOnlyList<string> RequestEquipment(CompanyScope scope, string equipmentKey, string userKey) => [];
 
-    public Task<ReportLoadAcceptance> RequestEquipmentAsync(
+    public Task<IReadOnlyList<string>> RequestVisibleAsync(
         CompanyScope scope,
         IReadOnlyCollection<string> equipmentKeys,
         string userKey,
         CancellationToken cancellationToken) =>
-        Task.FromResult(ReportLoadAcceptance.Nothing);
+        Task.FromResult<IReadOnlyList<string>>([]);
 
-    public ReportLoadAcceptance RequestCompanies(CompanyScope scope, string userKey) =>
-        ReportLoadAcceptance.Nothing;
+    public Task<RefreshProgress> RequestAllAsync(
+        CompanyScope scope,
+        string userKey,
+        CancellationToken cancellationToken) =>
+        Task.FromResult(RefreshProgress.Idle);
 
-    public Task<ReportLoadResult> ServeRequestsAsync(CancellationToken cancellationToken) =>
-        Task.FromResult(NothingDone);
+    public RefreshProgress ProgressOf(string userKey) => RefreshProgress.Idle;
+
+    public Task<ServedWork?> ServeNextAsync(CancellationToken cancellationToken) =>
+        Task.FromResult<ServedWork?>(null);
 }

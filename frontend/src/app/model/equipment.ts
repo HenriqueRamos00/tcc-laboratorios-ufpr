@@ -21,6 +21,8 @@ export const EQUIPMENT_STATUS_ORDER: readonly EquipmentOverallStatus[] = [
   'sem-classificacao',
 ];
 
+export type EquipmentStatusCounts = Readonly<Record<EquipmentOverallStatus, number>>;
+
 export interface EquipmentSectionStatus {
   readonly conformity: Classification | null;
   readonly resultLabel: string | null;
@@ -32,24 +34,33 @@ export interface EquipmentStatus {
   readonly physicalChemical: EquipmentSectionStatus | null;
   readonly lastReportDate: string | null;
   readonly updatedAt: string;
-}
-
-export interface EquipmentStatusRefresh {
-  readonly alreadyRunning: boolean;
-  readonly success: boolean;
-  readonly reportsRead: number;
-  readonly reportsUnreadable: number;
-  readonly status: EquipmentStatus | null;
+  readonly sortKey: string;
 }
 
 export interface EquipmentStatusAccepted {
   readonly accepted: number;
-  readonly alreadyRunning: boolean;
+  readonly pending: readonly string[];
+}
+
+export interface EquipmentSyncState {
+  readonly running: boolean;
+  readonly done: number;
+  readonly total: number;
+}
+
+export interface EquipmentRefreshedNotice {
+  readonly id: string;
+  readonly previous: EquipmentOverallStatus | null;
+  readonly current: EquipmentOverallStatus | null;
+  readonly row: Equipment | null;
+  readonly failed: boolean;
 }
 
 export interface LoadFinishedNotice {
   readonly status: 'success' | 'failure';
   readonly at: string;
+  readonly done: number;
+  readonly total: number;
   readonly reportsRead: number;
 }
 

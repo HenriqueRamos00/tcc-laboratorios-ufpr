@@ -4,7 +4,6 @@ using Portal.Api.LabResults;
 using Portal.Api.PortalStore;
 using Portal.Api.RealTime;
 using Portal.Api.ReportDocuments;
-using Portal.Application.RealTime;
 using Portal.Application.ReportProjection;
 
 namespace Portal.Api.ReportProjection;
@@ -31,12 +30,12 @@ public static class ReportProjectionRegistration
 
         services.AddSingleton(options);
         services.AddSingleton(realTime);
-        services.AddSingleton<ReportLoadInProgress>();
+        services.AddSingleton(new EquipmentRefreshQueue(options.MaxQueuedEquipment));
         services.AddSingleton<InMemoryRealTimeChannel>();
-        services.AddSingleton<IRealTimeChannel>(provider => provider.GetRequiredService<InMemoryRealTimeChannel>());
+        services.AddSingleton<IEquipmentRefreshNotifier, RealTimeEquipmentRefreshNotifier>();
         services.AddScoped<EquipmentProjection>();
         services.AddScoped<IForConsultingEquipmentStatus, EquipmentStatusConsultation>();
-        services.AddHostedService<ReportRefreshBackgroundService>();
+        services.AddHostedService<EquipmentRefreshBackgroundService>();
 
         if (!IsConnected(configuration))
         {

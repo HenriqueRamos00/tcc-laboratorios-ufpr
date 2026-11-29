@@ -32,6 +32,7 @@ public sealed class AutoLabSqlServerQueryTextTests
         "QuoteCodesOfClients",
         "EquipmentKeys",
         "EquipmentKeysOfSearch",
+        "FirstEquipmentKeys",
         "RowsOfEquipmentKeys",
         "ProtocolsOfEquipment",
         "RowsOfProtocols",
@@ -146,6 +147,25 @@ public sealed class AutoLabSqlServerQueryTextTests
 
         Assert.DoesNotContain("LIKE", sql, StringComparison.Ordinal);
         Assert.DoesNotContain("Equipamentos", sql, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheKeysOfTheWholeClientComeAloneInTheOrderOfTheListingWithATop()
+    {
+        string sql = SqlOf("FirstEquipmentKeys");
+        string listing = SqlOf("EquipmentKeys");
+
+        _output.WriteLine(sql);
+
+        Assert.Contains("SELECT TOP(@", sql, StringComparison.Ordinal);
+        Assert.Contains("COLLATE Latin1_General_BIN2", sql, StringComparison.Ordinal);
+        Assert.DoesNotContain("OFFSET", sql, StringComparison.Ordinal);
+        Assert.DoesNotContain("LIKE", sql, StringComparison.Ordinal);
+        Assert.DoesNotContain("Equipamentos", sql, StringComparison.Ordinal);
+        Assert.Equal(1, Regex.Count(sql, @"\[dbo\]\.\[vwDadosEnsaios\]"));
+        Assert.Equal(
+            listing[listing.IndexOf("ORDER BY", StringComparison.Ordinal)..listing.IndexOf("OFFSET", StringComparison.Ordinal)].Trim(),
+            sql[sql.IndexOf("ORDER BY", StringComparison.Ordinal)..].Trim());
     }
 
     [Fact]
@@ -390,6 +410,7 @@ public sealed class AutoLabSqlServerQueryTextTests
             "EquipmentKeys" => AutoLabQueries.EquipmentKeys(database, authorized, null).OnlyThePage(page).ToQueryString(),
             "EquipmentKeysOfLongestSearch" => AutoLabQueries.EquipmentKeys(database, authorized, SearchFor(new string('_', EquipmentSearch.MaxLength))).OnlyThePage(page).ToQueryString(),
             "EquipmentKeysOfSearch" => AutoLabQueries.EquipmentKeys(database, authorized, SearchFor("TR[_%\\")).OnlyThePage(page).ToQueryString(),
+            "FirstEquipmentKeys" => AutoLabQueries.FirstEquipmentKeys(database, authorized, 5000).ToQueryString(),
             "RowsOfEquipmentKeys" => AutoLabQueries.RowsOfEquipmentKeys(database, authorized, values, 5001).ToQueryString(),
             "ProtocolsOfEquipment" => AutoLabQueries.ProtocolsOfEquipment(database, authorized, "571289").OnlyThePage(page).ToQueryString(),
             "RowsOfProtocols" => AutoLabQueries.RowsOfProtocols(database, authorized, values, 5001).ToQueryString(),

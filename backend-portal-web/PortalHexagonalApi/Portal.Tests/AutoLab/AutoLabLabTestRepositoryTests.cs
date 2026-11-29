@@ -244,6 +244,45 @@ public sealed class AutoLabLabTestRepositoryTests : IDisposable
     }
 
     [Fact]
+    public async Task TheKeysOfTheWholeClientComeInTheOrderOfTheListingWithoutReadingAnyRow()
+    {
+        _database.AddTestRow("P-1", "A", Tenant, new DateTime(2026, 1, 1));
+        _database.AddTestRow("P-2", "B", Tenant, new DateTime(2026, 2, 1));
+        _database.AddTestRow("P-3", "C", Tenant, new DateTime(2026, 3, 1));
+        _database.AddTestRow("P-4", "C", Tenant, new DateTime(2025, 3, 1));
+        _database.AddTestRow("P-5", null, Tenant, new DateTime(2026, 4, 1));
+        _database.AddTestRow("P-9", "Z", "CONCORRENTE S.A.", new DateTime(2026, 5, 1));
+
+        AutoLabLabTestRepository repository = Repository();
+        List<string> listed = [];
+
+        for (int page = 1; page <= 4; page++)
+        {
+            listed.AddRange((await repository.GetAnalysesAsync(
+                    TestCompanies.ScopeOf(Tenant), null, new PageRequest(page, 1), CancellationToken.None))
+                .Items.Select(item => item.EquipmentKey).Distinct());
+        }
+
+        _database.Commands.Clear();
+
+        IReadOnlyList<string> keys = await repository
+            .GetEquipmentKeysAsync(TestCompanies.ScopeOf(Tenant), 100, CancellationToken.None);
+        string sql = Assert.Single(_database.Commands, command =>
+            command.Contains("vwDadosEnsaios", StringComparison.Ordinal));
+        IReadOnlyList<string> firstTwo = await Repository()
+            .GetEquipmentKeysAsync(TestCompanies.ScopeOf(Tenant), 2, CancellationToken.None);
+
+        Assert.Equal(["P-5", "C", "B", "A"], keys);
+        Assert.Equal(listed, keys);
+        Assert.Equal(["P-5", "C"], firstTwo);
+        Assert.Empty(await Repository().GetEquipmentKeysAsync(CompanyScope.None, 100, CancellationToken.None));
+
+        Assert.Contains("WHERE", sql, StringComparison.Ordinal);
+        Assert.Contains("LIMIT", sql, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"Resultado\"", sql, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task TheListingCountsPagesTheKeysAndReadsOnlyTheRowsOfThePage()
     {
         _database.AddTestRow("P-1", "A", Tenant, new DateTime(2026, 1, 1));

@@ -19,6 +19,10 @@ public sealed class NotConnectedLabTestRepository : ILabTestRepository
         CancellationToken cancellationToken) =>
         throw Pending();
 
+    public Task<IReadOnlyList<string>> GetEquipmentKeysAsync(
+        CompanyScope scope, int top, CancellationToken cancellationToken) =>
+        throw Pending();
+
     public Task<Page<SampleAnalysis>> GetAnalysesOfEquipmentAsync(
         CompanyScope scope, string equipmentKey, PageRequest reportPage, CancellationToken cancellationToken) =>
         throw Pending();

@@ -6,24 +6,34 @@ public sealed record ReportLoadResult(
     int ReportsRead,
     int ReportsUnreadable,
     int EquipmentUpdated,
-    IReadOnlyList<string> Problems,
-    bool AlreadyRunning = false)
+    IReadOnlyList<string> Problems)
 {
-    public static ReportLoadResult InProgress { get; } = new(0, 0, 0, [], AlreadyRunning: true);
-
     public bool Success => Problems.Count == 0;
 }
 
-public sealed record LoadFinishedNotice(string Status, DateTime At, int ReportsRead)
+public sealed record ServedWork(ReportLoadResult Result, bool Daily);
+
+public sealed record LoadFinishedNotice(string Status, DateTime At, int Done, int Total, int ReportsRead)
 {
-    public const string EventName = "carga.concluida";
     public const string Succeeded = "success";
     public const string Failed = "failure";
 }
 
-public sealed record ReportLoadAcceptance(int Accepted, bool AlreadyRunning)
+public sealed record EquipmentRefreshedNotice(
+    string EquipmentKey,
+    EquipmentStatus? Status,
+    OverallStatus? Previous,
+    bool Failed,
+    IReadOnlySet<string> UserKeys,
+    IReadOnlySet<string> Cnpjs);
+
+public interface IEquipmentRefreshNotifier
 {
-    public static ReportLoadAcceptance Nothing { get; } = new(0, AlreadyRunning: false);
+    void EquipmentRefreshed(EquipmentRefreshedNotice notice);
+
+    void Advanced(string userKey, RefreshProgress progress);
+
+    void Finished(string userKey, LoadFinishedNotice notice);
 }
 
 public interface IReportLoad
@@ -34,21 +44,19 @@ public interface IReportLoad
 
     Task<ReportLoadResult> RunDailyAsync(CancellationToken cancellationToken);
 
-    Task<ReportLoadResult> RefreshEquipmentAsync(
-        CompanyScope scope,
-        string equipmentKey,
-        string userKey,
-        CancellationToken cancellationToken);
+    IReadOnlyList<string> RequestEquipment(CompanyScope scope, string equipmentKey, string userKey);
 
-    Task<ReportLoadAcceptance> RequestEquipmentAsync(
+    Task<IReadOnlyList<string>> RequestVisibleAsync(
         CompanyScope scope,
         IReadOnlyCollection<string> equipmentKeys,
         string userKey,
         CancellationToken cancellationToken);
 
-    ReportLoadAcceptance RequestCompanies(CompanyScope scope, string userKey);
+    Task<RefreshProgress> RequestAllAsync(CompanyScope scope, string userKey, CancellationToken cancellationToken);
 
-    Task<ReportLoadResult> ServeRequestsAsync(CancellationToken cancellationToken);
+    RefreshProgress ProgressOf(string userKey);
+
+    Task<ServedWork?> ServeNextAsync(CancellationToken cancellationToken);
 }
 
 public sealed class ReportLoadOptions
@@ -77,7 +85,9 @@ public sealed class ReportLoadOptions
 
     public int MaxCompaniesPerRefresh { get; set; } = 20;
 
-    public int MaxPdfsPerRefresh { get; set; } = 500;
+    public int MaxEquipmentPerRefresh { get; set; } = 5000;
+
+    public int MaxQueuedEquipment { get; set; } = EquipmentRefreshQueue.DefaultCapacity;
 
     public TimeSpan PauseBetweenPdfs => TimeSpan.FromMilliseconds(PauseBetweenPdfsMilliseconds);
 
@@ -91,6 +101,7 @@ public sealed class ReportLoadOptions
         if (MaxConsecutiveSourceFailures is < 1 or > 100) yield return $"{SectionName}:MaxConsecutiveSourceFailures (1 a 100)";
         if (MaxEquipmentPerBatch is < 1 or > 200) yield return $"{SectionName}:MaxEquipmentPerBatch (1 a 200)";
         if (MaxCompaniesPerRefresh is < 1 or > 1000) yield return $"{SectionName}:MaxCompaniesPerRefresh (1 a 1000)";
-        if (MaxPdfsPerRefresh is < 1 or > 100_000) yield return $"{SectionName}:MaxPdfsPerRefresh (1 a 100000)";
+        if (MaxEquipmentPerRefresh is < 1 or > 100_000) yield return $"{SectionName}:MaxEquipmentPerRefresh (1 a 100000)";
+        if (MaxQueuedEquipment is < 1 or > 1_000_000) yield return $"{SectionName}:MaxQueuedEquipment (1 a 1000000)";
     }
 }

@@ -14,6 +14,11 @@ public interface IForConsultingEquipmentStatus
         PageRequest page,
         CancellationToken cancellationToken);
 
+    Task<IReadOnlyDictionary<OverallStatus, int>> CountAsync(
+        CompanyScope scope,
+        EquipmentSearch? search,
+        CancellationToken cancellationToken);
+
     Task<IReadOnlyDictionary<string, EquipmentStatus>> OfEquipmentAsync(
         CompanyScope scope,
         IReadOnlyCollection<string> equipmentKeys,
@@ -42,6 +47,18 @@ public sealed class EquipmentStatusConsultation : IForConsultingEquipmentStatus
         return scope.IsEmpty
             ? Task.FromResult(Page<EquipmentStatus>.Empty(page))
             : _store.ListStatusesAsync(scope.Cnpjs, status, search, page, cancellationToken);
+    }
+
+    public Task<IReadOnlyDictionary<OverallStatus, int>> CountAsync(
+        CompanyScope scope,
+        EquipmentSearch? search,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+
+        return scope.IsEmpty
+            ? Task.FromResult<IReadOnlyDictionary<OverallStatus, int>>(new Dictionary<OverallStatus, int>())
+            : _store.CountStatusesAsync(scope.Cnpjs, search, cancellationToken);
     }
 
     public async Task<IReadOnlyDictionary<string, EquipmentStatus>> OfEquipmentAsync(

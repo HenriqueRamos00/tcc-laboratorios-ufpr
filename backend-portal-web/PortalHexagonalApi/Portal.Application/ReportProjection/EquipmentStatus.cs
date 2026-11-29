@@ -55,6 +55,8 @@ public sealed record EquipmentStatus(
     OverallStatus Overall,
     DateTime UpdatedAt);
 
+public sealed record StatusChange(EquipmentStatus? Previous, EquipmentStatus Current);
+
 public sealed record ReadSummary(
     string Identification,
     DateTime? IssueDate,

@@ -63,6 +63,15 @@ public sealed class InMemoryLabTestRepository : ILabTestRepository
             [.. ofTenant.Where(analysis => keys.Items.Contains(analysis.EquipmentKey))]));
     }
 
+    public Task<IReadOnlyList<string>> GetEquipmentKeysAsync(
+        CompanyScope scope,
+        int top,
+        CancellationToken cancellationToken)
+    {
+        return Task.FromResult<IReadOnlyList<string>>(
+            [.. TestedEquipment.Gather(In(scope)).Select(equipment => equipment.EquipmentKey).Take(top)]);
+    }
+
     public Task<Page<SampleAnalysis>> GetAnalysesOfEquipmentAsync(
         CompanyScope scope,
         string equipmentKey,

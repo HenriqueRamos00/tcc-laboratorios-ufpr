@@ -79,12 +79,6 @@ public sealed class ReportLoadBackgroundService : BackgroundService
                 .GetRequiredService<IReportLoad>()
                 .RunDailyAsync(cancellationToken);
 
-            if (result.AlreadyRunning)
-            {
-                _logger.LogInformation("Carga dos laudos: ja havia uma rodada em andamento; esta nao foi aberta.");
-                return true;
-            }
-
             if (result.Success)
             {
                 _logger.LogInformation(

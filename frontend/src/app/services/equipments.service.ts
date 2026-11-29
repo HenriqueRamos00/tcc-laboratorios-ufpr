@@ -1,26 +1,41 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
-import { catchError, filter, map, type MonoTypeOperatorFunction, Observable, throwError } from 'rxjs';
+import { catchError, EMPTY, mergeMap, map, type MonoTypeOperatorFunction, Observable, of, throwError } from 'rxjs';
 
 import { API_URL } from '@/app/environment/env';
 import type {
   Equipment,
   EquipmentDetail,
   EquipmentOverallStatus,
+  EquipmentRefreshedNotice,
   EquipmentReport,
   EquipmentStatus,
   EquipmentStatusAccepted,
-  EquipmentStatusRefresh,
+  EquipmentStatusCounts,
+  EquipmentSyncState,
   LoadFinishedNotice,
 } from '@/app/model/equipment';
 import { pageParams, toPage, type Page, type PageRequest } from '@/app/model/page';
 import { toDownloadedFile, type DownloadedFile } from '@shared/file-download';
 
-import { serverEvents } from './server-events';
+import { CONNECTION_OPENED_EVENT, reconnectingServerEvents, type ServerEvent } from './server-events';
 
 export const EQUIPMENT_SEARCH_MAX_LENGTH = 100;
 
+export const EQUIPMENT_REFRESHED_EVENT = 'equipamento.atualizado';
+
+export const LOAD_PROGRESS_EVENT = 'carga.progresso';
+
 export const LOAD_FINISHED_EVENT = 'carga.concluida';
+
+export const RELOAD_EVENT = 'recarregar';
+
+export type EquipmentStatusEvent =
+  | { readonly kind: 'opened' }
+  | { readonly kind: 'reload' }
+  | { readonly kind: 'equipment'; readonly notice: EquipmentRefreshedNotice }
+  | { readonly kind: 'progress'; readonly state: EquipmentSyncState }
+  | { readonly kind: 'finished'; readonly notice: LoadFinishedNotice };
 
 export const STATUS_BATCH_LIMIT = 100;
 
@@ -69,9 +84,17 @@ export class EquipmentsService {
       .pipe(map((status) => status ?? null));
   }
 
-  refreshStatus(id: string): Observable<EquipmentStatusRefresh> {
+  statusCounts(search?: string): Observable<EquipmentStatusCounts> {
+    const term = search?.trim();
+    const params: Record<string, string> = term ? { search: term } : {};
     return this.http
-      .post<EquipmentStatusRefresh>(`${this.baseUrl}/${encodeURIComponent(id)}/status/refresh`, null)
+      .get<EquipmentStatusCounts>(`${this.baseUrl}/status/counts`, { params })
+      .pipe(unavailableAsItsOwnError());
+  }
+
+  refreshStatus(id: string): Observable<EquipmentStatusAccepted> {
+    return this.http
+      .post<EquipmentStatusAccepted>(`${this.baseUrl}/${encodeURIComponent(id)}/status/refresh`, null)
       .pipe(unavailableAsItsOwnError());
   }
 
@@ -81,16 +104,24 @@ export class EquipmentsService {
       .pipe(unavailableAsItsOwnError());
   }
 
-  refreshAllStatuses(): Observable<EquipmentStatusAccepted> {
+  refreshAllStatuses(): Observable<EquipmentSyncState> {
     return this.http
-      .post<EquipmentStatusAccepted>(`${this.baseUrl}/status/sync`, null)
+      .post<EquipmentSyncState>(`${this.baseUrl}/status/sync`, null)
       .pipe(unavailableAsItsOwnError());
   }
 
-  loadFinishedNotices(): Observable<LoadFinishedNotice> {
-    return serverEvents(this.http, `${API_URL}/api/events`).pipe(
-      filter((event) => event.name === LOAD_FINISHED_EVENT),
-      map((event) => JSON.parse(event.data) as LoadFinishedNotice),
+  syncState(): Observable<EquipmentSyncState> {
+    return this.http
+      .get<EquipmentSyncState>(`${this.baseUrl}/status/sync`)
+      .pipe(unavailableAsItsOwnError());
+  }
+
+  statusEvents(): Observable<EquipmentStatusEvent> {
+    return reconnectingServerEvents(this.http, `${API_URL}/api/events`).pipe(
+      mergeMap((event) => {
+        const known = toStatusEvent(event);
+        return known ? of(known) : EMPTY;
+      }),
     );
   }
 
@@ -120,6 +151,23 @@ export class EquipmentsService {
         responseType: 'blob',
       })
       .pipe(map((response) => (response.status === 204 ? null : toDownloadedFile(response))));
+  }
+}
+
+function toStatusEvent(event: ServerEvent): EquipmentStatusEvent | null {
+  switch (event.name) {
+    case CONNECTION_OPENED_EVENT:
+      return { kind: 'opened' };
+    case RELOAD_EVENT:
+      return { kind: 'reload' };
+    case EQUIPMENT_REFRESHED_EVENT:
+      return { kind: 'equipment', notice: JSON.parse(event.data) as EquipmentRefreshedNotice };
+    case LOAD_PROGRESS_EVENT:
+      return { kind: 'progress', state: JSON.parse(event.data) as EquipmentSyncState };
+    case LOAD_FINISHED_EVENT:
+      return { kind: 'finished', notice: JSON.parse(event.data) as LoadFinishedNotice };
+    default:
+      return null;
   }
 }
 

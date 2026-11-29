@@ -98,6 +98,15 @@ internal static class ProblemResponses
             $"O pedido de atualizacao aceita de 1 a {limit} equipamentos por vez.");
     }
 
+    public static IActionResult EquipmentRefreshQueueFull(this ControllerBase controller)
+    {
+        return controller.AsProblem(
+            StatusCodes.Status503ServiceUnavailable,
+            "equipment-refresh-queue-full",
+            "Fila de atualizacao cheia.",
+            "A fila de atualizacao dos equipamentos atingiu o limite. Tente de novo em alguns minutos.");
+    }
+
     public static IActionResult EquipmentStatusUnavailable(this ControllerBase controller)
     {
         return controller.AsProblem(
