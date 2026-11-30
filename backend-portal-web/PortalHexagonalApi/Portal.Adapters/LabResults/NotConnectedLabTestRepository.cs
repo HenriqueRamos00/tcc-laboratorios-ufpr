@@ -19,12 +19,20 @@ public sealed class NotConnectedLabTestRepository : ILabTestRepository
         CancellationToken cancellationToken) =>
         throw Pending();
 
+    public Task<IReadOnlyList<string>> GetEquipmentKeysAsync(
+        CompanyScope scope, int top, CancellationToken cancellationToken) =>
+        throw Pending();
+
     public Task<Page<SampleAnalysis>> GetAnalysesOfEquipmentAsync(
         CompanyScope scope, string equipmentKey, PageRequest reportPage, CancellationToken cancellationToken) =>
         throw Pending();
 
     public Task<SampleAnalysis?> GetAnalysisByProtocolAsync(
         CompanyScope scope, string protocoloLactec, CancellationToken cancellationToken) =>
+        throw Pending();
+
+    public Task<IReadOnlyList<ProtocolReport>> GetReportsOfProtocolsAsync(
+        CompanyScope scope, IReadOnlyCollection<string> protocols, CancellationToken cancellationToken) =>
         throw Pending();
 
     private static LabTestSourceUnavailableException Pending() =>

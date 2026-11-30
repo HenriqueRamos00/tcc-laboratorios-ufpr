@@ -2,6 +2,8 @@ import { ChangeDetectionStrategy, Component, computed, input, output } from '@an
 
 import { PAGINATION_TOUR_TARGET } from './pagination.tour';
 
+const PAGE_WINDOW = 5;
+
 export interface PageSizeOption {
   readonly value: string;
   readonly label: string;
@@ -65,6 +67,31 @@ export interface PageSizeOption {
       >
         Anterior
       </button>
+      @for (number of pageWindow(); track number) {
+        @if (number === page()) {
+          <button
+            type="button"
+            class="min-w-10 rounded-lg border border-lactec-primary bg-lactec-primary px-3 py-2 text-sm
+                   tabular-nums text-white disabled:opacity-40"
+            aria-current="page"
+            [attr.aria-label]="'Página ' + number"
+            [disabled]="disabled()"
+          >
+            {{ number }}
+          </button>
+        } @else {
+          <button
+            type="button"
+            class="min-w-10 rounded-lg border border-lactec-line px-3 py-2 text-sm tabular-nums
+                   text-lactec-ink hover:border-lactec-muted disabled:opacity-40"
+            [attr.aria-label]="'Página ' + number"
+            [disabled]="disabled()"
+            (click)="pageChange.emit(number)"
+          >
+            {{ number }}
+          </button>
+        }
+      }
       <button
         type="button"
         class="rounded-lg border border-lactec-line px-3 py-2 text-sm text-lactec-ink
@@ -93,6 +120,13 @@ export class PaginationComponent {
   protected readonly totalPages = computed(() =>
     Math.max(1, Math.ceil(this.total() / Math.max(1, this.pageSize()))),
   );
+
+  protected readonly pageWindow = computed(() => {
+    const last = this.totalPages();
+    const size = Math.min(PAGE_WINDOW, last);
+    const first = Math.min(Math.max(1, this.page() - Math.floor(PAGE_WINDOW / 2)), last - size + 1);
+    return Array.from({ length: size }, (_, index) => first + index);
+  });
 
   protected readonly range = computed(() => {
     const total = this.total();

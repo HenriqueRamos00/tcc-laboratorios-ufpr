@@ -1,3 +1,8 @@
+using System.Globalization;
+using System.Text.Json.Serialization;
+
+using Portal.Application.ReportDocuments;
+using Portal.Application.ReportProjection;
 using Portal.Domain.LabResults;
 
 namespace Portal.Api.LabResults;
@@ -57,6 +62,192 @@ public sealed record EquipmentResponse
     /// repetir "Nao informado" em sete cartoes sem explicar por que.
     /// </summary>
     public required bool NameplateKnown { get; init; }
+
+    public EquipmentStatusResponse? Status { get; init; }
+
+    public static EquipmentResponse FromStatus(EquipmentStatus status)
+    {
+        ArgumentNullException.ThrowIfNull(status);
+
+        ProjectedEquipment equipment = status.Equipment;
+
+        return new EquipmentResponse
+        {
+            Id = OpaqueIdentifier.Encode(equipment.EquipmentKey),
+            SerialNumber = equipment.SerialNumber,
+            Tag = equipment.DisplayLabel,
+            EquipmentTag = equipment.EquipmentTag,
+            Type = equipment.EquipmentType,
+            Company = equipment.Company,
+            Identification = equipment.Identification,
+            ReportCount = equipment.ReportCount,
+            MostRecentReportDate = WireDate.From(equipment.MostRecentReportDate),
+            NameplateKnown = equipment.NameplateKnown,
+            Status = EquipmentStatusResponse.From(status)
+        };
+    }
+}
+
+public sealed record EquipmentStatusResponse
+{
+    public required string Overall { get; init; }
+
+    public SectionStatusResponse? Chromatography { get; init; }
+
+    public SectionStatusResponse? PhysicalChemical { get; init; }
+
+    public string? LastReportDate { get; init; }
+
+    public required DateTime UpdatedAt { get; init; }
+
+    public required string SortKey { get; init; }
+
+    public static EquipmentStatusResponse From(EquipmentStatus status)
+    {
+        ArgumentNullException.ThrowIfNull(status);
+
+        return new EquipmentStatusResponse
+        {
+            Overall = OverallStatusText.Of(status.Overall),
+            Chromatography = SectionStatusResponse.From(status.Chromatography),
+            PhysicalChemical = SectionStatusResponse.From(status.PhysicalChemical),
+            LastReportDate = status.LastReportDate is DateTime last ? WireDate.From(last) : null,
+            UpdatedAt = DateTime.SpecifyKind(status.UpdatedAt, DateTimeKind.Utc),
+            SortKey = SortKeyOf(status)
+        };
+    }
+
+    private static string SortKeyOf(EquipmentStatus status)
+    {
+        return string.Create(
+            CultureInfo.InvariantCulture,
+            $"{Descending(status.LastReportDate):D19}{Descending(status.Equipment.MostRecentReportDate):D19}{status.Equipment.EquipmentKey}");
+    }
+
+    private static long Descending(DateTime? moment)
+    {
+        return long.MaxValue - (moment?.Ticks ?? 0);
+    }
+}
+
+public sealed record EquipmentStatusCountsResponse
+{
+    [JsonPropertyName(ConformityText.NonConforming)]
+    public required int NonConforming { get; init; }
+
+    [JsonPropertyName(ConformityText.Warning)]
+    public required int Warning { get; init; }
+
+    [JsonPropertyName(ConformityText.Normal)]
+    public required int Normal { get; init; }
+
+    [JsonPropertyName(OverallStatusText.NoReport)]
+    public required int NoReport { get; init; }
+
+    [JsonPropertyName(OverallStatusText.Unclassified)]
+    public required int Unclassified { get; init; }
+
+    public static EquipmentStatusCountsResponse From(IReadOnlyDictionary<OverallStatus, int> counts)
+    {
+        ArgumentNullException.ThrowIfNull(counts);
+
+        return new EquipmentStatusCountsResponse
+        {
+            NonConforming = counts.GetValueOrDefault(OverallStatus.NonConforming),
+            Warning = counts.GetValueOrDefault(OverallStatus.Warning),
+            Normal = counts.GetValueOrDefault(OverallStatus.Normal),
+            NoReport = counts.GetValueOrDefault(OverallStatus.NoReport),
+            Unclassified = counts.GetValueOrDefault(OverallStatus.Unclassified)
+        };
+    }
+}
+
+public sealed record SectionStatusResponse
+{
+    public string? Conformity { get; init; }
+
+    public string? ResultLabel { get; init; }
+
+    public static SectionStatusResponse? From(SectionStatus? section)
+    {
+        return section is null
+            ? null
+            : new SectionStatusResponse
+            {
+                Conformity = ConformityText.Of(section.Conformity),
+                ResultLabel = section.ResultLabel
+            };
+    }
+}
+
+public sealed record EquipmentStatusBatchRequest
+{
+    public IReadOnlyList<string>? Ids { get; init; }
+}
+
+public sealed record EquipmentStatusAcceptedResponse
+{
+    public required int Accepted { get; init; }
+
+    public required IReadOnlyList<string> Pending { get; init; }
+
+    public static EquipmentStatusAcceptedResponse From(IReadOnlyList<string> equipmentKeys)
+    {
+        ArgumentNullException.ThrowIfNull(equipmentKeys);
+
+        return new EquipmentStatusAcceptedResponse
+        {
+            Accepted = equipmentKeys.Count,
+            Pending = [.. equipmentKeys.Select(OpaqueIdentifier.Encode)]
+        };
+    }
+}
+
+public sealed record EquipmentSyncResponse
+{
+    public required bool Running { get; init; }
+
+    public required int Done { get; init; }
+
+    public required int Total { get; init; }
+
+    public static EquipmentSyncResponse From(RefreshProgress progress)
+    {
+        ArgumentNullException.ThrowIfNull(progress);
+
+        return new EquipmentSyncResponse
+        {
+            Running = progress.Running,
+            Done = progress.Done,
+            Total = progress.Total
+        };
+    }
+}
+
+public sealed record EquipmentRefreshedEvent
+{
+    public required string Id { get; init; }
+
+    public required string? Previous { get; init; }
+
+    public required string? Current { get; init; }
+
+    public required EquipmentResponse? Row { get; init; }
+
+    public required bool Failed { get; init; }
+}
+
+public sealed record LoadFinishedEvent
+{
+    public required string Status { get; init; }
+
+    public required DateTime At { get; init; }
+
+    public required int Done { get; init; }
+
+    public required int Total { get; init; }
+
+    public required int ReportsRead { get; init; }
 }
 
 /// <summary>

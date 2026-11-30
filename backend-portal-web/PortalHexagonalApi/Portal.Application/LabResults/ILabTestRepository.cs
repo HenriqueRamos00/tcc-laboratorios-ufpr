@@ -21,6 +21,11 @@ public interface ILabTestRepository
         PageRequest equipmentPage,
         CancellationToken cancellationToken);
 
+    Task<IReadOnlyList<string>> GetEquipmentKeysAsync(
+        CompanyScope scope,
+        int top,
+        CancellationToken cancellationToken);
+
     Task<Page<SampleAnalysis>> GetAnalysesOfEquipmentAsync(
         CompanyScope scope,
         string equipmentKey,
@@ -30,5 +35,10 @@ public interface ILabTestRepository
     Task<SampleAnalysis?> GetAnalysisByProtocolAsync(
         CompanyScope scope,
         string protocoloLactec,
+        CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<ProtocolReport>> GetReportsOfProtocolsAsync(
+        CompanyScope scope,
+        IReadOnlyCollection<string> protocols,
         CancellationToken cancellationToken);
 }

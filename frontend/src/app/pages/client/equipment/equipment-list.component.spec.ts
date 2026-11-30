@@ -1,4 +1,4 @@
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { fakeAsync, TestBed, tick } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
@@ -12,9 +12,16 @@ import { API_URL } from '@/app/environment/env';
 import type { Equipment } from '@/app/model/equipment';
 
 import { EquipmentListComponent, SEARCH_DEBOUNCE_MS } from './equipment-list.component';
+import { StatusCountsStub } from './equipment-status-counts.spec-util';
 
 const LIST_URL = `${API_URL}/api/equipments`;
 const PAGE_SIZE = PAGE_SIZE_WITHOUT_SCROLL_AREA;
+
+let contagens = new StatusCountsStub();
+
+beforeEach(() => {
+  contagens = new StatusCountsStub();
+});
 
 /**
  * As três procedências que a coluna "TAG" tem que atender, e nenhum valor saiu do cadastro
@@ -70,7 +77,7 @@ function urlDaPagina(page: number, search?: string): string {
 
 function montarListagem(total = LIST.length) {
   TestBed.configureTestingModule({
-    providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
+    providers: [provideRouter([]), provideHttpClient(withInterceptors([contagens.interceptor])), provideHttpClientTesting()],
   });
 
   const fixture = TestBed.createComponent(EquipmentListComponent);
@@ -114,7 +121,7 @@ function clicarEmProximo(fixture: ReturnType<typeof montarListagem>): void {
 describe('EquipmentListComponent', () => {
   it('distingue integração pendente de lista vazia e de uma falha temporária', fakeAsync(() => {
     TestBed.configureTestingModule({
-      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
+      providers: [provideRouter([]), provideHttpClient(withInterceptors([contagens.interceptor])), provideHttpClientTesting()],
     });
     const fixture = TestBed.createComponent(EquipmentListComponent);
     renderMeasuredTable(fixture);
@@ -132,7 +139,7 @@ describe('EquipmentListComponent', () => {
 
   it('só pede a primeira página depois de a tabela dizer quantas linhas cabem', fakeAsync(() => {
     TestBed.configureTestingModule({
-      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
+      providers: [provideRouter([]), provideHttpClient(withInterceptors([contagens.interceptor])), provideHttpClientTesting()],
     });
     const http = TestBed.inject(HttpTestingController);
     const fixture = TestBed.createComponent(EquipmentListComponent);

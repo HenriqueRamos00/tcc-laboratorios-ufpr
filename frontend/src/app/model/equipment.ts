@@ -1,6 +1,69 @@
 // Equipamento do cliente (HU-05 e HU-06). Origem: AutoLAB, pela API do portal.
 // Espelha o corpo de GET /api/equipments e GET /api/equipments/{id}.
 
+import type { Classification } from './health';
+
+export type EquipmentOverallStatus = Classification | 'sem-classificacao' | 'sem-laudo';
+
+export const EQUIPMENT_STATUS_LABEL: Record<EquipmentOverallStatus, string> = {
+  'nao-conforme': 'Não conforme',
+  alerta: 'Alerta',
+  normal: 'Normal',
+  'sem-classificacao': 'Sem classificação',
+  'sem-laudo': 'Sem laudo',
+};
+
+export const EQUIPMENT_STATUS_ORDER: readonly EquipmentOverallStatus[] = [
+  'nao-conforme',
+  'alerta',
+  'normal',
+  'sem-laudo',
+  'sem-classificacao',
+];
+
+export type EquipmentStatusCounts = Readonly<Record<EquipmentOverallStatus, number>>;
+
+export interface EquipmentSectionStatus {
+  readonly conformity: Classification | null;
+  readonly resultLabel: string | null;
+}
+
+export interface EquipmentStatus {
+  readonly overall: EquipmentOverallStatus;
+  readonly chromatography: EquipmentSectionStatus | null;
+  readonly physicalChemical: EquipmentSectionStatus | null;
+  readonly lastReportDate: string | null;
+  readonly updatedAt: string;
+  readonly sortKey: string;
+}
+
+export interface EquipmentStatusAccepted {
+  readonly accepted: number;
+  readonly pending: readonly string[];
+}
+
+export interface EquipmentSyncState {
+  readonly running: boolean;
+  readonly done: number;
+  readonly total: number;
+}
+
+export interface EquipmentRefreshedNotice {
+  readonly id: string;
+  readonly previous: EquipmentOverallStatus | null;
+  readonly current: EquipmentOverallStatus | null;
+  readonly row: Equipment | null;
+  readonly failed: boolean;
+}
+
+export interface LoadFinishedNotice {
+  readonly status: 'success' | 'failure';
+  readonly at: string;
+  readonly done: number;
+  readonly total: number;
+  readonly reportsRead: number;
+}
+
 export interface Equipment {
   readonly id: string;
   /**
@@ -39,6 +102,7 @@ export interface Equipment {
    * "Não informado" sete vezes sem explicar por quê.
    */
   readonly nameplateKnown: boolean;
+  readonly status?: EquipmentStatus | null;
 }
 
 export interface EquipmentDetail extends Equipment {

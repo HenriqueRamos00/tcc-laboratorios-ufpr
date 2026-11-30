@@ -14,11 +14,18 @@ export function equipmentListTour(): TourDefinition {
         text: 'Procure pelo número de série ou pela TAG do equipamento.',
       },
       {
+        id: 'situacao',
+        target: 'equipamentos-situacao',
+        side: 'bottom',
+        title: 'Filtrar pela situação',
+        text: 'Cada botão traz quantos equipamentos estão em cada situação, conforme a cor do resultado nos laudos assinados. Clique num botão para ver só os equipamentos dele e clique de novo para voltar à lista completa. As quantidades contam só os equipamentos com laudos já lidos.',
+      },
+      {
         id: 'tabela',
         target: 'equipamentos-tabela',
         side: 'top',
         title: 'Equipamentos da sua empresa',
-        text: 'A lista traz número de série, TAG, tipo e quantos laudos cada equipamento já tem.',
+        text: 'A lista traz número de série, TAG, tipo, quantos laudos cada equipamento já tem e a situação pelos laudos assinados. Os equipamentos da página que ainda não tiveram os laudos lidos são atualizados sozinhos, e o botão Atualizar do título busca os laudos dos demais equipamentos da empresa.',
       },
       {
         id: 'detalhes',
