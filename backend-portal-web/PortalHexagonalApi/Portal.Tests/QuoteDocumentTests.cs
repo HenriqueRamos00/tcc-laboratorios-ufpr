@@ -4,10 +4,8 @@ using Microsoft.AspNetCore.Http;
 using Portal.Adapters.Quotes;
 using Portal.Api.Controllers;
 using Portal.Application.Quotes;
-using Portal.Application.Quotes.Exceptions;
 using Portal.Api.Configuration;
 using Portal.Tests.Pipeline;
-using Portal.Tests.Quotes;
 
 using Xunit;
 

@@ -75,6 +75,13 @@ function viewSteps(view: HealthTourView): TourStep[] {
       title: 'Métodos de diagnóstico',
       text: 'Cada método cruza as proporções entre os gases para indicar o tipo provável de falha, como descargas ou sobreaquecimento. Métodos diferentes podem divergir: compare os resultados.',
     },
+    {
+      id: 'metodos-exibidos',
+      target: 'indicadores-metodos-exibidos',
+      side: 'bottom',
+      title: 'Métodos exibidos',
+      text: 'Marque ou desmarque um método para mostrar ou esconder a figura dele e a linha correspondente na tabela "Diagnóstico". A escolha vale até você recarregar a página.',
+    },
   ];
 }
 

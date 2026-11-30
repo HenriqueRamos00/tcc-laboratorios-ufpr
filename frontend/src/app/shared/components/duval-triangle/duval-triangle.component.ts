@@ -1,6 +1,9 @@
 import { ChangeDetectionStrategy, Component, computed, input, signal } from '@angular/core';
 
+import { DataPipe } from '@shared/pipes/data.pipe';
 import type { TernaryPoint, DuvalTriangle } from '@/app/model/health';
+
+const dataPipe = new DataPipe();
 
 // As três frações somam 100. O vértice de cima é o eixo esquerdo (a), o de
 // baixo à direita é o eixo direito (b) e o de baixo à esquerda é a base (c):
@@ -289,7 +292,6 @@ export class DuvalTriangleComponent {
   /** Só as coletas computáveis viram marcador; as demais só entram na descrição. */
   protected readonly pontos = computed<readonly PontoDesenhado[]>(() => {
     const triangle = this.triangle();
-    // 'Methane CH₄ %' -> 'CH₄': o rótulo do eixo é longo demais para a dica.
     const sigla = (eixo: string) => eixo.replace(/\s*%\s*$/, '').split(' ').pop() ?? eixo;
     const [esquerdo, direito, base] = [
       sigla(triangle.leftAxis),
@@ -301,7 +303,7 @@ export class DuvalTriangleComponent {
       .filter((leitura) => leitura.kind === 'plotada')
       .map((leitura) => ({
         ...paraCartesiano(leitura.point),
-        date: leitura.date,
+        date: dataPipe.transform(leitura.date),
         resumo:
           `${esquerdo} ${pct(leitura.point.a)}% · ` +
           `${direito} ${pct(leitura.point.b)}% · ` +

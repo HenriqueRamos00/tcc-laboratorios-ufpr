@@ -321,6 +321,18 @@ public static class AutoLabQueries
             .Take(1);
     }
 
+    public static IQueryable<ReportLaboratoryRow> LaboratoriesOfReports(
+        AutoLabDbContext database,
+        List<Guid> reportIds,
+        int rowLimit)
+    {
+        return database.RelatoriosEnsaios
+            .Where(report => reportIds.Contains(report.Oid))
+            .OrderBy(report => report.Oid)
+            .Select(report => new ReportLaboratoryRow(report.Oid, report.Nome))
+            .Take(rowLimit);
+    }
+
     public static IQueryable<Guid> LiveFilesAmong(
         AutoLabDbContext database,
         List<Guid> fileIds,

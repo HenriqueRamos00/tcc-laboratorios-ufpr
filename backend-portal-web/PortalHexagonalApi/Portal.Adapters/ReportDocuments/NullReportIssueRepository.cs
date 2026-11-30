@@ -33,10 +33,18 @@ public sealed class NullReportIssueRepository : IReportIssueRepository
     public Task<Page<LabReport>> ListReportsAsync(
         CompanyScope scope,
         string? quoteCode,
+        string? laboratory,
         PageRequest page,
         CancellationToken cancellationToken)
     {
         return Task.FromResult(Page<LabReport>.Empty(page));
+    }
+
+    public Task<IReadOnlyList<string>> ListLaboratoriesAsync(
+        CompanyScope scope,
+        CancellationToken cancellationToken)
+    {
+        return Task.FromResult<IReadOnlyList<string>>([]);
     }
 
     public Task<SignedReportDocument?> GetSignedDocumentOfReportAsync(

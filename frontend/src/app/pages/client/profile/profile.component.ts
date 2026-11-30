@@ -110,7 +110,7 @@ export class ProfileComponent {
           ? { ...profile, pendingEmailChange }
           : profile);
       },
-      error: () => { /* Mantém os dados da tela se a atualização em segundo plano falhar. */ },
+      error: () => {},
     });
   }
 

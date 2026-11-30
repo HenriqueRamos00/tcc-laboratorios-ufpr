@@ -1,6 +1,5 @@
 using Portal.Application.Paging;
 using Portal.Application.Visibility;
-using Portal.Domain.LabResults;
 
 namespace Portal.Application.LabResults;
 

@@ -111,7 +111,7 @@ public sealed class AutoLabSampleTests : IDisposable
     public async Task EveryReportOfTheViewMatchesALaudoOfTheTestView()
     {
         Page<LabReport> reports = await Issues().ListReportsAsync(
-            BothCompanies, null, PageRequest.First, CancellationToken.None);
+            BothCompanies, null, null, PageRequest.First, CancellationToken.None);
         HashSet<string> laudos = [.. SampleAnalyses.Whole.Select(analysis => analysis.Identification)];
 
         Assert.Equal(11, reports.TotalCount);
@@ -122,7 +122,7 @@ public sealed class AutoLabSampleTests : IDisposable
     public async Task TheSignedPdfsOfTheSampleAreValidOnePageDocuments()
     {
         Page<LabReport> reports = await Issues().ListReportsAsync(
-            BothCompanies, null, PageRequest.First, CancellationToken.None);
+            BothCompanies, null, null, PageRequest.First, CancellationToken.None);
 
         foreach (LabReport report in reports.Items.Where(report => report.HasSignedDocument))
         {
@@ -155,11 +155,11 @@ public sealed class AutoLabSampleTests : IDisposable
     public async Task TheReportListingFiltersByQuoteAndByCompany()
     {
         Page<LabReport> ofQuote = await Issues().ListReportsAsync(
-            BothCompanies, "2026_45496", PageRequest.First, CancellationToken.None);
+            BothCompanies, "2026_45496", null, PageRequest.First, CancellationToken.None);
         Page<LabReport> ofCompetitor = await Issues().ListReportsAsync(
-            Competitor, null, PageRequest.First, CancellationToken.None);
+            Competitor, null, null, PageRequest.First, CancellationToken.None);
         Page<LabReport> ofEnergy = await Issues().ListReportsAsync(
-            Energy, null, PageRequest.First, CancellationToken.None);
+            Energy, null, null, PageRequest.First, CancellationToken.None);
 
         LabReport only = Assert.Single(ofQuote.Items);
         Assert.Equal("LACTEC-02962/2026", only.Identification);
@@ -172,7 +172,7 @@ public sealed class AutoLabSampleTests : IDisposable
     public async Task TheReportOfAnotherCompanyIsNotDownloaded()
     {
         Page<LabReport> reports = await Issues().ListReportsAsync(
-            BothCompanies, "2026_45496", PageRequest.First, CancellationToken.None);
+            BothCompanies, "2026_45496", null, PageRequest.First, CancellationToken.None);
 
         Assert.Null(await Issues().GetSignedDocumentOfReportAsync(
             Energy, reports.Items[0].Id, CancellationToken.None));

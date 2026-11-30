@@ -1,6 +1,5 @@
 using Portal.Application.Paging;
 using Portal.Application.ReportDocuments;
-using Portal.Domain.LabResults;
 
 namespace Portal.Application.LabResults;
 

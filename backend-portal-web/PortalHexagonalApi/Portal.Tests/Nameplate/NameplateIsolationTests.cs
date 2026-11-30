@@ -1,10 +1,8 @@
 using Portal.Tests.AutoLab;
 using Portal.Application.LabResults;
 using Portal.Domain.LabResults;
-using Portal.Domain.Nameplate;
 using Portal.Tests.LabResults;
 
-using Portal.Application.Visibility;
 
 using Portal.Adapters.ReportDocuments;
 using Xunit;

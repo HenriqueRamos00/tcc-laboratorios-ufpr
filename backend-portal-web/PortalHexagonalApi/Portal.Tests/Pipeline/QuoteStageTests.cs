@@ -5,7 +5,6 @@ using Portal.Application.Pipeline.Exceptions;
 using Portal.Application.Quotes;
 using Portal.Domain.Pipeline;
 using Portal.Domain.Quotes;
-using Portal.Tests.Quotes;
 
 using Xunit;
 

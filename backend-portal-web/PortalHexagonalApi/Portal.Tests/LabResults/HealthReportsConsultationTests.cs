@@ -291,8 +291,12 @@ public sealed class HealthReportsConsultationTests
             CompanyScope scope, IReadOnlyCollection<string> reportIdentifications, CancellationToken cancellationToken) =>
             throw new InvalidOperationException("Fora do escopo deste teste.");
 
+        public Task<IReadOnlyList<string>> ListLaboratoriesAsync(
+            CompanyScope scope, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<string>>([]);
+
         public Task<Page<LabReport>> ListReportsAsync(
-            CompanyScope scope, string? quoteCode, PageRequest page, CancellationToken cancellationToken) =>
+            CompanyScope scope, string? quoteCode, string? laboratory, PageRequest page, CancellationToken cancellationToken) =>
             throw new InvalidOperationException("Fora do escopo deste teste.");
 
         public Task<SignedReportDocument?> GetSignedDocumentOfReportAsync(
