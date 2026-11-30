@@ -421,6 +421,23 @@ e estar autorizado para a conta. Equipamento ou laudo fora do escopo, ou laudo s
 PDF assinado, respondem 404. O campo `hasSignedDocument` do histórico informa a
 disponibilidade do documento assinado.
 
+### Laudos do equipamento em um arquivo
+
+`GET /api/equipments/{id}/reports/archive` devolve `application/zip` com os PDFs
+assinados dos laudos do equipamento, num arquivo chamado `laudos-<equipamento>.zip`.
+Cada laudo entra na pasta do tipo de ensaio, `Cromatografia/`, `Fisico-Quimica/` ou
+`Outros-Ensaios/`, com o nome `<data>_<número do laudo>.pdf`. Nome repetido recebe
+sufixo numérico. O arquivo é transmitido conforme é montado, sem ficar inteiro em
+memória.
+
+O escopo é o mesmo das demais rotas: equipamento de outra empresa responde 404.
+Equipamento sem análise responde 404 (`equipment-without-analysis`) e identificador
+ilegível responde 400. Quando nenhum laudo do equipamento tem PDF assinado, a
+resposta é 204, sem corpo. Acima de 200 laudos a resposta é 422
+(`report-archive-too-large`), informando a quantidade encontrada e o máximo aceito,
+porque o histórico já permite baixar laudo a laudo. Falha da fonte de documentos
+responde 502 (`report-document-source-unavailable`).
+
 ### Relatorios
 
 `GET /api/reports?quoteCode=` lista os relatórios das empresas da sessão. O filtro
@@ -435,13 +452,37 @@ no modo Spring.
 `GET /api/reports/{id}/document` baixa o documento autorizado. Documento indisponível,
 identificador desconhecido ou registro de outra empresa respondem 404.
 
-### Indicadores: tensao nominal e texto do relatorio
+### Indicadores: tensao nominal, laudos e conformidade
 
 `physicalChemical.nominalVoltage` informa a tensão nominal do equipamento, ou `null`.
-`physicalChemical.report` e `dissolvedGases.report` trazem `{ title, paragraphs }` com
-o texto do relatório da análise selecionada; sem seleção, usam a análise mais recente
-de cada série. Sem relatório, `title` é `null` e `paragraphs` é vazio. Conformidade,
-veredito, classificação, método e limite podem vir `null`/`-`.
+`physicalChemical.reports` e `dissolvedGases.reports` listam os laudos do equipamento que
+têm aquela seção, do mais recente para o mais antigo, como
+`{ identification, date, resultLabel, title, paragraphs }`. No modo Auth o texto vem do PDF
+assinado de cada laudo (os 24 mais recentes, lidos em sequência e guardados em memória por
+arquivo): `resultLabel` é a célula RESULTADO da tabela (`NORMAL`, `Descarga elétrica`...),
+`title` e `paragraphs` são o bloco `LAUDO DA ANÁLISE CROMATOGRÁFICA` ou
+`LAUDO DAS ANÁLISES FÍSICO-QUÍMICAS`, e `date` é a data de emissão. PDF ausente ou ilegível
+deixa o laudo na lista com `resultLabel`/`title` `null` e `paragraphs` vazio. No modo
+Backend Lab a lista tem um laudo só (o da análise selecionada, ou o mais recente da
+seção), sem rótulo.
+
+`conformity` de cada bloco vem do rótulo do laudo selecionado na rota, ou do mais recente
+da seção: `NORMAL` (sem diferenciar maiúsculas) vira `normal`, outro rótulo vira
+`nao-conforme`, e sem rótulo é `null`. `verdict` repete o rótulo. A seção que a análise
+selecionada não tem também usa o laudo mais recente dela, em vez de ficar sem conformidade.
+Classificação, método e limite podem vir `null`/`-`.
+
+`oilType` informa o óleo isolante do equipamento como `{ kind, reported }`, onde `reported`
+é o texto do cadastro e `kind` é `mineral`, `natural-ester`, `silicone`, `unrecognized`
+(o cadastro informou um tipo que não corresponde a nenhum dos anteriores) ou `not-informed`.
+O cadastro ausente responde `not-informed`: o tipo nunca é presumido mineral.
+
+O limite de cada ensaio físico-químico depende desse tipo. Quando o laboratório publica o
+limite junto do resultado, ele é mantido como veio. Sem isso, só o óleo mineral recebe o
+limite curado do projeto; os demais vêm com `limit` nulo e `limitAbsence` dizendo por quê:
+`oil-type-without-criterion` para éster natural e silicone, que o projeto não tem critério
+para avaliar, `oil-type-unrecognized` para o tipo informado e não reconhecido, e
+`oil-type-not-informed` para o cadastro sem tipo.
 
 ### Escopo de visibilidade
 
