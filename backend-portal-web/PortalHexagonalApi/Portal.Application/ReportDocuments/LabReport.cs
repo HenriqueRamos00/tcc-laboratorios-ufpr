@@ -1,3 +1,5 @@
+using Portal.Domain.Reports;
+
 namespace Portal.Application.ReportDocuments;
 
 public sealed record LabReport(
@@ -8,7 +10,7 @@ public sealed record LabReport(
     string? SampleId,
     string? Laboratory,
     string? Client,
-    string? Status,
+    ReportSituation? Situation,
     DateTime? ScheduledDate,
     DateTime? IssueDate,
     DateTime? PublicationDate,

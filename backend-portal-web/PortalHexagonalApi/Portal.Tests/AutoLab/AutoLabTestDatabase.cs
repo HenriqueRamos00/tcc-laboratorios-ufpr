@@ -5,6 +5,8 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 using Portal.Adapters.AutoLab;
 using Portal.Adapters.CompanyRecords;
@@ -197,7 +199,8 @@ internal sealed class AutoLabTestDatabase : IDisposable
     public AutoLabReportIssueRepository ReportIssues(
         AutoLabDbContext? context = null,
         AutoLabQueryLimits? limits = null,
-        IMemoryCache? findings = null)
+        IMemoryCache? findings = null,
+        ILogger<AutoLabReportIssueRepository>? logger = null)
     {
         context ??= NewContext();
         limits ??= new AutoLabQueryLimits();
@@ -206,7 +209,8 @@ internal sealed class AutoLabTestDatabase : IDisposable
             context,
             CompanyRecords(context, limits),
             limits,
-            findings ?? new MemoryCache(new MemoryCacheOptions()));
+            findings ?? new MemoryCache(new MemoryCacheOptions()),
+            logger ?? NullLogger<AutoLabReportIssueRepository>.Instance);
     }
 
     public AutoLabSituaProcessRepository Progress(AutoLabDbContext? context = null, AutoLabQueryLimits? limits = null)
@@ -367,7 +371,8 @@ internal sealed class AutoLabTestDatabase : IDisposable
         string? company = TestCompanies.Energy,
         string? quoteCode = null,
         bool listed = false,
-        string? laboratory = "Óleos")
+        string? laboratory = "Óleos",
+        string? situation = "Publicado")
     {
         Guid oid = Guid.NewGuid();
         Guid? request = company is null ? null : RequestOf(company, quoteCode);
@@ -383,7 +388,7 @@ internal sealed class AutoLabTestDatabase : IDisposable
                 ("PdfAssinado", signedPdf is null ? null : Text(signedPdf.Value)),
                 ("ClienteSolicitante", company),
                 ("Identificacao", identification),
-                ("SituacaoRelatorio", "Publicado"),
+                ("SituacaoRelatorio", situation),
                 ("DataEmissao", published),
                 ("DataPublicacao", published));
 

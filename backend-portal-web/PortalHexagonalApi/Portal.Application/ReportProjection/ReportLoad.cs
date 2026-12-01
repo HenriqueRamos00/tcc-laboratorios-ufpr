@@ -467,7 +467,7 @@ public sealed class ReportLoad : IReportLoad
                 if (ReadingPolicy.ShouldRead(control, today))
                 {
                     if (sourceFailures >= _options.MaxConsecutiveSourceFailures)
-                        tally.Problems.Add("O AutoLAB deixou de entregar os arquivos assinados durante a carga.");
+                        tally.Problems.Add("A fonte dos laudos assinados deixou de entregar os arquivos durante a carga.");
 
                     if (budget.IsSpent || sourceFailures >= _options.MaxConsecutiveSourceFailures)
                     {

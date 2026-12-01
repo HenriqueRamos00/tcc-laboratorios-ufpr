@@ -18,12 +18,12 @@ public sealed class ProfileController(
     ILogger<ProfileController> logger) : ControllerBase
 {
     [HttpGet]
-    [ProducesResponseType<ClientProfile>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ClientProfileResponse>(StatusCodes.Status200OK)]
     public Task<IActionResult> Get(CancellationToken cancellationToken) => AnswerAsync(async () =>
-        Ok(await profiles.GetAsync(AccountId(), cancellationToken)));
+        Ok(ClientProfileResponse.From(await profiles.GetAsync(AccountId(), cancellationToken))));
 
     [HttpPatch]
-    [ProducesResponseType<ClientProfile>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ClientProfileResponse>(StatusCodes.Status200OK)]
     public Task<IActionResult> Update([FromBody] ProfileUpdateRequest request,
         CancellationToken cancellationToken)
     {
@@ -31,8 +31,8 @@ public sealed class ProfileController(
             return Task.FromResult(this.AsProblem(400, "invalid-profile", "Dados de perfil inválidos.",
                 "Envie somente nome e campos pessoais disponíveis para esta conta."));
 
-        return AnswerAsync(async () => Ok(await profiles.UpdateAsync(AccountId(),
-            new ClientProfileUpdate(request.Name, request.Phone, request.Position), cancellationToken)));
+        return AnswerAsync(async () => Ok(ClientProfileResponse.From(await profiles.UpdateAsync(AccountId(),
+            new ClientProfileUpdate(request.Name, request.Phone, request.Position), cancellationToken))));
     }
 
     [HttpPost("password")]

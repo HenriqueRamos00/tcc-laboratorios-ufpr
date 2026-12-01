@@ -30,7 +30,7 @@ public sealed record LactecClientDecisionRequest(
     string? Justification = null)
     : ClientDecisionRequest(Kind, Terms, PurchaseOrder, Justification);
 
-public sealed record BackendLabClientDecisionRequest(
+public sealed record ForwardedClientDecisionRequest(
     ClientDecisionKind Kind,
     AcceptanceTerms? Terms = null,
     PurchaseOrderFile? PurchaseOrder = null,
@@ -41,7 +41,7 @@ public interface IClientDecisionSubmission
 {
     Task<ClientDecisionOutcome> SubmitAsync(
         string quoteId,
-        BackendLabClientDecisionRequest request,
+        ForwardedClientDecisionRequest request,
         CancellationToken cancellationToken);
 }
 

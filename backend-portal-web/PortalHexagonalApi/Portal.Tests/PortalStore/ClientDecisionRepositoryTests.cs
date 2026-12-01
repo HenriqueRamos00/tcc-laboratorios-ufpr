@@ -86,7 +86,7 @@ public sealed class ClientDecisionRepositoryTests : IDisposable
         IProperty email = table.FindProperty(nameof(InvoiceEmailRow.Email))!;
 
         Assert.Equal("AcceptanceInvoiceEmails", table.GetTableName());
-        Assert.Equal((FieldLimits.Email, false), (email.GetMaxLength(), email.IsUnicode()));
+        Assert.Equal((ClientDecisionLimits.Email, false), (email.GetMaxLength(), email.IsUnicode()));
         Assert.Equal(
             [nameof(InvoiceEmailRow.DecisionId), nameof(InvoiceEmailRow.Position)],
             table.FindPrimaryKey()!.Properties.Select(property => property.Name));

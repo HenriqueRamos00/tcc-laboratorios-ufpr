@@ -1,5 +1,3 @@
-using System.Text.Json.Serialization;
-
 namespace Portal.Application.Authentication;
 
 public sealed record ClientProfile(
@@ -8,19 +6,19 @@ public sealed record ClientProfile(
     string Role,
     IReadOnlyList<string> EditableFields,
     IReadOnlyList<string> Actions,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<ClientProfileCompany>? Companies = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ClientPendingEmailChange? PendingEmailChange = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ClientPasswordPolicy? PasswordPolicy = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? Active = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? EmailConfirmed = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Phone = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Position = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Unit = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Specialty = null);
+    IReadOnlyList<ClientProfileCompany>? Companies = null,
+    ClientPendingEmailChange? PendingEmailChange = null,
+    ClientPasswordPolicy? PasswordPolicy = null,
+    bool? Active = null,
+    bool? EmailConfirmed = null,
+    string? Phone = null,
+    string? Position = null,
+    string? Unit = null,
+    string? Specialty = null);
 
 public sealed record ClientProfileCompany(string Id,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Name = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Cnpj = null);
+    string? Name = null,
+    string? Cnpj = null);
 
 public sealed record ClientPendingEmailChange(
     string NewEmail,

@@ -96,6 +96,59 @@ public sealed class BackendLabClientLabResultsRepositoryTests
         Assert.Empty(detail.Analysis.Measurements);
     }
 
+    [Fact]
+    public async Task PaginaMaiorQueALimiteDoSpringEMontadaComAsPaginasDele()
+    {
+        ConcurrentQueue<string> asked = [];
+        using HttpClient client = Client(new ResponseHandler((request, _) =>
+        {
+            asked.Enqueue(request.RequestUri!.Query);
+            return Task.FromResult(JsonResponse(EquipmentOfSpringPage(request.RequestUri!, totalItems: 320)));
+        }));
+        BackendLabClientLabResultsRepository repository = new(client);
+
+        Assert.True(EquipmentSearch.TryCreate("TR", out EquipmentSearch? search));
+
+        Page<ClientEquipment> page = await repository.ListEquipmentAsync(
+            search, new PageRequest(2, 150), CancellationToken.None);
+
+        Assert.Equal(["?page=2&pageSize=100&search=TR", "?page=3&pageSize=100&search=TR"], asked);
+        Assert.Equal((2, 150, 320), (page.PageNumber, page.PageSize, page.TotalCount));
+        Assert.Equal("eq-151", page.Items[0].Id);
+        Assert.Equal("eq-300", page.Items[^1].Id);
+        Assert.Equal(150, page.Items.Count);
+    }
+
+    [Fact]
+    public async Task PaginaDentroDoLimiteDoSpringSegueNumaUnicaChamada()
+    {
+        ConcurrentQueue<string> asked = [];
+        using HttpClient client = Client(new ResponseHandler((request, _) =>
+        {
+            asked.Enqueue(request.RequestUri!.Query);
+            return Task.FromResult(JsonResponse(EquipmentOfSpringPage(request.RequestUri!, totalItems: 320)));
+        }));
+        BackendLabClientLabResultsRepository repository = new(client);
+
+        Page<ClientEquipment> page = await repository.ListEquipmentAsync(
+            null, new PageRequest(3, 100), CancellationToken.None);
+
+        Assert.Equal(["?page=3&pageSize=100"], asked);
+        Assert.Equal(("eq-201", 100), (page.Items[0].Id, page.Items.Count));
+    }
+
+    private static string EquipmentOfSpringPage(Uri uri, int totalItems)
+    {
+        Dictionary<string, string> query = uri.Query.TrimStart('?').Split('&')
+            .Select(pair => pair.Split('='))
+            .ToDictionary(pair => pair[0], pair => pair[1]);
+        int number = int.Parse(query["page"], System.Globalization.CultureInfo.InvariantCulture);
+        int size = int.Parse(query["pageSize"], System.Globalization.CultureInfo.InvariantCulture);
+        IEnumerable<string> items = Enumerable.Range((number - 1) * size + 1, Math.Max(0, Math.Min(size, totalItems - (number - 1) * size)))
+            .Select(index => $$"""{"id":"eq-{{index}}","company":{"id":"company-1","name":"Empresa"},"publishedAnalysisCount":0}""");
+        return $$"""{"items":[{{string.Join(",", items)}}],"page":{{number}},"pageSize":{{size}},"totalItems":{{totalItems}}}""";
+    }
+
     [Theory]
     [InlineData(HttpStatusCode.Unauthorized, typeof(ClientLabAuthenticationRequiredException))]
     [InlineData(HttpStatusCode.Forbidden, typeof(ClientLabAccessForbiddenException))]
