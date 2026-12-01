@@ -108,7 +108,7 @@ describe('EquipmentDetailComponent', () => {
     );
   }));
 
-  it('laudo de outro ensaio só oferece o download, sem Ver Indicadores', fakeAsync(() => {
+  it('laudo de outro ensaio só oferece o download, sem Ver indicadores', fakeAsync(() => {
     TestBed.configureTestingModule({
       providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
     });

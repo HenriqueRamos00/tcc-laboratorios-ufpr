@@ -44,14 +44,14 @@ function decisionSteps(): TourStep[] {
       id: 'recusar',
       target: 'orcamento-recusar',
       side: 'top',
-      title: 'Recusar Orçamento',
+      title: 'Recusar orçamento',
       text: 'Se a proposta não atende, recuse por aqui. O portal pede uma confirmação antes de registrar a recusa.',
     },
     {
       id: 'aceitar',
       target: 'orcamento-aceitar',
       side: 'top',
-      title: 'Aceitar Orçamento',
+      title: 'Aceitar orçamento',
       text: 'Ao aceitar, você escolhe como formalizar: anexando uma ordem de compra ou preenchendo o termo de aceite do Lactec.',
     },
   ];

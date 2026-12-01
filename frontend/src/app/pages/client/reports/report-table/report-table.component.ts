@@ -13,6 +13,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { finalize, map } from 'rxjs';
 
 import { DataPipe } from '@shared/pipes/data.pipe';
+import { DataTableCellDirective } from '@shared/components/data-table/data-table-cell.directive';
 import { DataTableActionsDirective } from '@shared/components/data-table/data-table-actions.directive';
 import { DataTableComponent } from '@shared/components/data-table/data-table.component';
 import {
@@ -22,11 +23,28 @@ import {
 } from '@shared/components/data-table/data-table.model';
 import { handFileToTheBrowser } from '@shared/file-download';
 import { PdfViewerDialog } from '@shared/components/pdf-viewer/pdf-viewer-dialog.service';
+import { DataUnavailableComponent } from '@shared/components/data-unavailable/data-unavailable.component';
+import {
+  STATUS_PILL_SLOT_CLASS,
+  StatusPillComponent,
+  type StatusPillTone,
+} from '@shared/components/status-pill/status-pill.component';
 
 import type { Report } from '@/app/model/report';
 import { ReportsService } from '@/app/services/reports.service';
 
 const NOT_REPORTED = 'Não informado';
+
+const SITUATION_TONE: Readonly<Record<string, StatusPillTone>> = {
+  Publicado: 'normal',
+  Emitido: 'informativo',
+  'Em revisão': 'alerta',
+  Substituído: 'neutro',
+};
+
+export function reportSituationTone(situation: string): StatusPillTone {
+  return SITUATION_TONE[situation] ?? 'neutro';
+}
 
 const DOWNLOAD_FAILURE =
   'Não foi possível baixar o relatório agora. Tente novamente em instantes.';
@@ -36,7 +54,7 @@ interface ReportRow {
   readonly identification: string;
   readonly requestNumber: string;
   readonly sample: string;
-  readonly status: string;
+  readonly situation: string | null;
   readonly publishedOn: string;
   readonly laboratory: string | null;
   readonly pdfAvailable: boolean;
@@ -51,7 +69,7 @@ function reportRow(report: Report): ReportRow {
     identification: report.identification ?? NOT_REPORTED,
     requestNumber: report.requestNumber ?? NOT_REPORTED,
     sample: sample || NOT_REPORTED,
-    status: report.status ?? NOT_REPORTED,
+    situation: report.status?.trim() || null,
     publishedOn: published ? dataPipe.transform(published) : NOT_REPORTED,
     pdfAvailable: report.pdfAvailable ?? report.hasSignedDocument,
     laboratory: report.laboratory?.trim() || null,
@@ -64,7 +82,7 @@ const COLUMNS: readonly DataTableColumn<ReportRow>[] = [
   { key: 'requestNumber', header: 'Solicitação' },
   { key: 'sample', header: 'Amostra' },
   { key: 'laboratory', header: 'Laboratório' },
-  { key: 'status', header: 'Situação' },
+  { key: 'situation', header: 'Situação' },
   { key: 'publishedOn', header: 'Publicação' },
 ];
 
@@ -75,7 +93,14 @@ const dataPipe = new DataPipe();
 @Component({
   selector: 'app-report-table',
   standalone: true,
-  imports: [MatIconModule, DataTableComponent, DataTableActionsDirective],
+  imports: [
+    MatIconModule,
+    DataTableComponent,
+    DataTableActionsDirective,
+    DataTableCellDirective,
+    DataUnavailableComponent,
+    StatusPillComponent,
+  ],
   host: { class: 'block' },
   template: `
     <app-data-table
@@ -94,6 +119,16 @@ const dataPipe = new DataPipe();
       [minimumRows]="minimumRows()"
       [(query)]="query"
     >
+      <ng-template appDataTableCell="situation" [appDataTableCellOf]="rows()" let-row>
+        <span [class]="pillSlot">
+          @if (row.situation; as situation) {
+            <app-status-pill [tone]="tone(situation)" [label]="situation" />
+          } @else {
+            <app-data-unavailable subject="Situação" />
+          }
+        </span>
+      </ng-template>
+
       <ng-template
         appDataTableActions
         [appDataTableActionsOf]="rows()"
@@ -175,6 +210,8 @@ export class ReportTableComponent {
   private readonly viewer = inject(PdfViewerDialog);
 
   protected readonly columns = COLUMNS;
+  protected readonly pillSlot = STATUS_PILL_SLOT_CLASS;
+  protected readonly tone = reportSituationTone;
   protected readonly downloading = signal<string | null>(null);
   protected readonly downloadFailure = signal('');
 

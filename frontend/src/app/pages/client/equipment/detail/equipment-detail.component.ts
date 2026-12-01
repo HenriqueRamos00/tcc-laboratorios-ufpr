@@ -166,20 +166,20 @@ export class EquipmentDetailComponent {
     const equipment = this.equipment();
     if (!equipment) return [];
     return [
-      { icon: 'tag', label: 'Número de Série', value: equipment.serialNumber ?? NOT_REPORTED },
+      { icon: 'tag', label: 'Número de série', value: equipment.serialNumber ?? NOT_REPORTED },
       { icon: 'sell', label: 'TAG', value: equipment.equipmentTag ?? equipment.tag },
-      { icon: 'category', label: 'Tipo de Equipamento', value: equipment.type ?? NOT_REPORTED },
-      { icon: 'water_drop', label: 'Tipo do Óleo', value: equipment.oilType ?? NOT_REPORTED },
+      { icon: 'category', label: 'Tipo de equipamento', value: equipment.type ?? NOT_REPORTED },
+      { icon: 'water_drop', label: 'Tipo do óleo', value: equipment.oilType ?? NOT_REPORTED },
       { icon: 'business_center', label: 'Empresa', value: equipment.company },
       { icon: 'bolt', label: 'Tensão', value: equipment.voltage ?? NOT_REPORTED },
       { icon: 'electric_meter', label: 'Potência', value: equipment.power ?? NOT_REPORTED },
       { icon: 'factory', label: 'Fabricante', value: equipment.manufacturer ?? NOT_REPORTED },
       {
         icon: 'calendar_month',
-        label: 'Ano de Fabricação',
+        label: 'Ano de fabricação',
         value: equipment.manufacturingYear ?? NOT_REPORTED,
       },
-      { icon: 'opacity', label: 'Volume de Óleo', value: equipment.oilVolume ?? NOT_REPORTED },
+      { icon: 'opacity', label: 'Volume de óleo', value: equipment.oilVolume ?? NOT_REPORTED },
     ];
   });
 

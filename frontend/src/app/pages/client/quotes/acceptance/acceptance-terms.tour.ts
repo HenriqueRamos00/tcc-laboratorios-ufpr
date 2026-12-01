@@ -44,7 +44,7 @@ export function acceptanceTermsTour(): TourDefinition {
         id: 'enviar',
         target: 'aceite-enviar',
         side: 'top',
-        title: 'Enviar Aceite',
+        title: 'Enviar aceite',
         text: 'Com tudo preenchido, envie o aceite. O portal confere os campos e pede uma confirmação antes de registrar a aprovação do orçamento.',
       },
     ],

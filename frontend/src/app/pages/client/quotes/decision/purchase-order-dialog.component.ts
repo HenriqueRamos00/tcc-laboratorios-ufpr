@@ -9,7 +9,7 @@ import { FileDropzoneComponent } from '@shared/components/file-dropzone/file-dro
   standalone: true,
   imports: [DialogShellComponent, FileDropzoneComponent],
   template: `
-    <app-dialog-shell title="Anexar Ordem de compra">
+    <app-dialog-shell title="Anexar ordem de compra">
       <app-file-dropzone (arquivoEscolhido)="arquivo.set($event)" />
 
       <div dialog-footer class="flex w-full flex-col gap-3 sm:flex-row">

@@ -171,10 +171,10 @@ describe('ReportListComponent, as duas portas de entrada dos laudos', () => {
     expect(pedidos.at(-1)).toEqual({ page: 2, pageSize: PAGE_SIZE });
   }));
 
-  it('o filtro de laboratório fica acima da busca, com rótulo e as opções que a API devolve', fakeAsync(() => {
+  it('a busca vem antes do filtro de laboratório, que tem rótulo e as opções que a API devolve', fakeAsync(() => {
     const { tela } = montarTela();
 
-    const rotulo = tela.querySelector('#panel-reports label') as HTMLLabelElement;
+    const rotulo = tela.querySelector('[data-tour="relatorios-laboratorio"]') as HTMLLabelElement;
     const seletor = rotulo.querySelector('select') as HTMLSelectElement;
     const busca = tela.querySelector('#panel-reports app-search-field') as HTMLElement;
     const opcoes = Array.from(seletor.options).map((opcao) => opcao.textContent?.trim());
@@ -183,7 +183,7 @@ describe('ReportListComponent, as duas portas de entrada dos laudos', () => {
     expect(opcoes).toEqual(['Todos', 'Materiais', 'Óleos']);
     expect(seletor.value).toBe('');
     expect(
-      rotulo.compareDocumentPosition(busca) & Node.DOCUMENT_POSITION_FOLLOWING,
+      rotulo.compareDocumentPosition(busca) & Node.DOCUMENT_POSITION_PRECEDING,
     ).toBeTruthy();
   }));
 

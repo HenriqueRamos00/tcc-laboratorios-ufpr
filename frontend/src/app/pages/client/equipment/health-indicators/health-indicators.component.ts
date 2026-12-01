@@ -253,9 +253,9 @@ export class HealthIndicatorsComponent {
     if (!data) return [];
     const detail = `/cliente/equipamentos/${data.equipmentId}`;
     const trail: Breadcrumb[] = [
-      { label: 'Listagem de Equipamentos', route: '/cliente/equipamentos' },
+      { label: 'Equipamentos', route: '/cliente/equipamentos' },
       { label: data.tag, route: detail },
-      { label: 'Indicadores de Saúde', route: `${detail}/indicadores` },
+      { label: 'Indicadores de saúde', route: `${detail}/indicadores` },
     ];
     const analysis = data.selectedAnalysis;
     if (!analysis) return trail;

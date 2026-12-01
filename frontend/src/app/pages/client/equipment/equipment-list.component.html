@@ -1,4 +1,7 @@
-<app-page-header title="Listagem de Equipamentos">
+<app-page-header
+  title="Equipamentos"
+  subtitle="Acompanhe a situação dos equipamentos da sua empresa pelos laudos assinados."
+>
   <div acoes class="flex flex-col items-end gap-1">
     @if (!refreshUnavailable()) {
       <button
@@ -32,8 +35,8 @@
 
 <app-search-field
   data-tour="equipamentos-busca"
-  class="mt-6"
-  placeholder="Buscar por Número de Série ou TAG"
+  class="mt-6 md:w-2/3"
+  placeholder="Buscar por número de série ou TAG"
   label="Buscar por número de série ou TAG"
   [maxLength]="searchMaxLength"
   [(termo)]="searchTerm"
@@ -73,7 +76,7 @@
   <app-data-table
     data-tour="equipamentos-tabela"
     class="mt-6"
-    caption="Equipamentos da sua empresa, com número de série, TAG, tipo, número de laudos, situação pelos laudos assinados e acesso aos detalhes de cada um."
+    caption="Equipamentos da sua empresa, com número de série, TAG, tipo, número de relatórios, situação pelos laudos assinados e acesso aos detalhes de cada um."
     paginationLabel="Paginação da listagem de equipamentos"
     actionsHeader="Ação"
     loadingMessage="Carregando equipamentos…"
@@ -113,7 +116,7 @@
         [class.w-full]="compact"
         [class.justify-center]="compact"
       >
-        Ver Detalhes
+        Ver detalhes
         <mat-icon class="icone-16" aria-hidden="true">arrow_forward</mat-icon>
       </a>
     </ng-template>

@@ -28,7 +28,7 @@ const NOTICE_BY_STAGE: Record<PipelineStage, StageNotice | null> = {
     text:
       'Sua solicitação já está em nossas mãos. Agora procuramos, dentro do Lactec, a área de ' +
       'laboratório capaz de executar o que você pediu e avaliamos a viabilidade do projeto. ' +
-      'Assim que a área for escolhida, sua solicitação passa para Em Análise pela Área.',
+      'Assim que a área for escolhida, sua solicitação passa para Em análise pela área.',
   },
   'analise-da-area': {
     title: 'Estamos em busca da melhor solução para seu negócio',

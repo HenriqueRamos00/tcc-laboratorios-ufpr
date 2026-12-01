@@ -14,7 +14,7 @@ const OPCOES: readonly StatusFilterOption[] = [
   { value: 'nao-conforme', label: 'Não conforme', tone: 'nao-conforme', count: 60 },
   { value: 'alerta', label: 'Alerta', tone: 'alerta', count: 12 },
   { value: 'normal', label: 'Normal', tone: 'normal', count: 1 },
-  { value: 'sem-laudo', label: 'Sem laudo', tone: 'neutro', count: 1180 },
+  { value: 'sem-laudo', label: 'Sem resultado', tone: 'neutro', count: 1180 },
   { value: 'sem-classificacao', label: 'Sem classificação', tone: 'neutro', count: 0, hiddenWhenEmpty: true },
 ];
 
@@ -64,7 +64,7 @@ describe('StatusFilterComponent', () => {
       'Não conforme: 60 equipamentos',
       'Alerta: 12 equipamentos',
       'Normal: 1 equipamento',
-      'Sem laudo: 1.180 equipamentos',
+      'Sem resultado: 1.180 equipamentos',
     ]);
 
     const alerta = botao(fixture, 'Alerta');
@@ -83,7 +83,7 @@ describe('StatusFilterComponent', () => {
       ['Não conforme', 'nao-conforme'],
       ['Alerta', 'alerta'],
       ['Normal', 'normal'],
-      ['Sem laudo', 'neutro'],
+      ['Sem resultado', 'neutro'],
     ] as const) {
       for (const classe of STATUS_PILL_TONE_CLASS[tom].split(' ')) {
         expect(botao(fixture, rotulo).classList).toContain(classe);

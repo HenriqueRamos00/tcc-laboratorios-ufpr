@@ -43,7 +43,7 @@ const MEGABYTE = 1024 * 1024;
     </div>
 
     <p class="mt-2 text-center text-xs text-lactec-muted">
-      Formatos Suportados: {{ formatosLegiveis() }}. Tamanho máximo: {{ tamanhoMaximoMb() }}MB
+      Formatos suportados: {{ formatosLegiveis() }}. Tamanho máximo: {{ tamanhoMaximoMb() }}MB
     </p>
 
     @if (erro(); as mensagem) {

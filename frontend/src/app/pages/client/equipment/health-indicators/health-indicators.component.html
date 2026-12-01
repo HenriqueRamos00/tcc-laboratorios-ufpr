@@ -2,7 +2,7 @@
 @case ('ok') {
 @if (data(); as data) {
   <app-page-header
-    [title]="'Indicadores de Saúde do Transformador - ' + data.tag"
+    [title]="'Indicadores de saúde do transformador - ' + data.tag"
     [breadcrumbs]="breadcrumbs()"
   >
     <div
@@ -70,7 +70,7 @@
       [class.opacity-50]="!!lockedTabReason()['fisico-quimico']"
       (click)="selectTab('fisico-quimico')"
     >
-      Fisico Quimico
+      Físico-químico
     </button>
     <button
       type="button"
@@ -91,7 +91,7 @@
       [class.opacity-50]="!!lockedTabReason()['gases']"
       (click)="selectTab('gases')"
     >
-      Gases Dissolvidos
+      Gases dissolvidos
     </button>
   </div>
 
@@ -113,7 +113,7 @@
         />
         <app-line-chart
           data-tour="indicadores-evolucao"
-          title="Evolução dos Ensaios Físico-Químicos (FQ)"
+          title="Evolução dos ensaios físico-químicos (FQ)"
           [xAxisLabels]="physicalChemicalDates()"
           [series]="physicalChemicalSeries()"
           yAxisLabel="Valor"
@@ -287,7 +287,7 @@
         [class.bg-lactec-primary]="gasSubTab() !== 'metodos'"
         (click)="selectGasSubTab('metodos')"
       >
-        Métodos de Diagnóstico ({{ oilShortLabel() }})
+        Métodos de diagnóstico ({{ oilShortLabel() }})
       </button>
       </div>
 
@@ -312,7 +312,7 @@
         <app-line-chart
           data-tour="indicadores-evolucao"
           class="mt-6"
-          title="Evolução dos Gases Dissolvidos (GD) - Escala Log"
+          title="Evolução dos gases dissolvidos (GD) - escala log"
           scale="log"
           [xAxisLabels]="gasDates()"
           [series]="gasSeries()"

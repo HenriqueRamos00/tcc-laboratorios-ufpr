@@ -132,7 +132,7 @@ describe('EquipmentStatusComponent', () => {
     const semLaudo: HTMLElement = montar({ status: situacao('sem-laudo') }).nativeElement;
     const semCor: HTMLElement = montar({ status: situacao('sem-classificacao') }).nativeElement;
 
-    expect(textoDe(semLaudo.querySelector('app-status-pill'))).toBe('Sem laudo');
+    expect(textoDe(semLaudo.querySelector('app-status-pill'))).toBe('Sem resultado');
     expect(textoDe(semCor.querySelector('app-status-pill'))).toBe('Sem classificação');
     expect(semLaudo.querySelector('.bg-lactec-muted')).not.toBeNull();
     expect(semLaudo.querySelector('button')).toBeNull();
