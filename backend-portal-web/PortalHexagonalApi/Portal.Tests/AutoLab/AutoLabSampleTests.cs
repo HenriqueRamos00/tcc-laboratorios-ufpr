@@ -5,6 +5,7 @@ using Portal.Application.Paging;
 using Portal.Application.ReportDocuments;
 using Portal.Application.Visibility;
 using Portal.Domain.LabResults;
+using Portal.Domain.Reports;
 
 using UglyToad.PdfPig;
 
@@ -116,6 +117,16 @@ public sealed class AutoLabSampleTests : IDisposable
 
         Assert.Equal(11, reports.TotalCount);
         Assert.All(reports.Items, report => Assert.Contains(report.Identification!, laudos));
+    }
+
+    [Fact]
+    public async Task EverySituationWrittenInTheSampleIsTranslatedIntoAPortalSituation()
+    {
+        Page<LabReport> reports = await Issues().ListReportsAsync(
+            BothCompanies, null, null, PageRequest.First, CancellationToken.None);
+
+        Assert.All(reports.Items, report => Assert.NotEqual(ReportSituation.Unrecognized, report.Situation));
+        Assert.Contains(reports.Items, report => report.Situation == ReportSituation.Published);
     }
 
     [Fact]

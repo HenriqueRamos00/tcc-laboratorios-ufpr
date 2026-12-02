@@ -31,7 +31,7 @@ public static class PortalSourceRegistration
         switch (portal.DataSource)
         {
             case PortalOptions.BackendLabSource:
-                services.AddScoped<IForRecordingClientDecisions, BackendLabClientDecisionRecording>();
+                services.AddScoped<IForRecordingClientDecisions, ForwardedClientDecisionRecording>();
                 services.AddTransient<SpringBearerForwardingHandler>();
                 services.AddScoped<SpringQuoteAuthenticationFilter>();
                 services.Configure<MvcOptions>(options => options.Filters.AddService<SpringQuoteAuthenticationFilter>());

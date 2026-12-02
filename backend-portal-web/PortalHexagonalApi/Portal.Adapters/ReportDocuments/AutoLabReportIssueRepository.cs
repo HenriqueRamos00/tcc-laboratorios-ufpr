@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Logging;
 
 using Portal.Adapters.AutoLab;
 using Portal.Application.CompanyRecords;
@@ -7,6 +8,7 @@ using Portal.Application.Paging;
 using Portal.Application.ReportDocuments;
 using Portal.Application.ReportDocuments.Exceptions;
 using Portal.Application.Visibility;
+using Portal.Domain.Reports;
 
 namespace Portal.Adapters.ReportDocuments;
 
@@ -25,6 +27,8 @@ public sealed class AutoLabReportIssueRepository : IReportIssueRepository
 
     private const string LaboratoryCacheKey = "report-laboratory";
 
+    private const string UnrecognizedSituationCacheKey = "unrecognized-report-situation";
+
     private static readonly MemoryCacheEntryOptions FindingsLifetime = new()
     {
         SlidingExpiration = TimeSpan.FromHours(12)
@@ -34,17 +38,20 @@ public sealed class AutoLabReportIssueRepository : IReportIssueRepository
     private readonly ICompanyRecordsSource _companyRecords;
     private readonly AutoLabQueryLimits _limits;
     private readonly IMemoryCache _findings;
+    private readonly ILogger<AutoLabReportIssueRepository> _logger;
 
     public AutoLabReportIssueRepository(
         AutoLabDbContext database,
         ICompanyRecordsSource companyRecords,
         AutoLabQueryLimits limits,
-        IMemoryCache findings)
+        IMemoryCache findings,
+        ILogger<AutoLabReportIssueRepository> logger)
     {
         _database = database;
         _companyRecords = companyRecords;
         _limits = limits;
         _findings = findings;
+        _logger = logger;
     }
 
     public async Task<SignedReportDocument?> GetSignedDocumentOfAsync(
@@ -212,7 +219,7 @@ public sealed class AutoLabReportIssueRepository : IReportIssueRepository
                 Stated(shown.IDAmostra),
                 Stated(shown.Nome),
                 Stated(shown.ClienteSolicitante),
-                Stated(shown.SituacaoRelatorio),
+                SituationOf(report.Id, shown.SituacaoRelatorio),
                 shown.DataFinalProgramadaCliente,
                 report.IssueDate,
                 report.PublicationDate,
@@ -404,6 +411,26 @@ public sealed class AutoLabReportIssueRepository : IReportIssueRepository
         _findings.Set(key, findings, FindingsLifetime);
 
         return findings;
+    }
+
+    private ReportSituation? SituationOf(Guid reportId, string? situacaoRelatorio)
+    {
+        ReportSituation? situation = AutoLabReportSituation.Of(situacaoRelatorio);
+
+        if (situation != ReportSituation.Unrecognized) return situation;
+
+        (string, string) warned = (UnrecognizedSituationCacheKey, situacaoRelatorio!.Trim().ToUpperInvariant());
+
+        if (_findings.TryGetValue(warned, out _)) return situation;
+
+        _findings.Set(warned, true, FindingsLifetime);
+
+        _logger.LogWarning(
+            "A situacao de laudo {SituacaoRelatorio} do relatorio {ReportId} nao tem traducao no portal e sera exibida como nao reconhecida.",
+            situacaoRelatorio,
+            reportId);
+
+        return situation;
     }
 
     private static string? Stated(string? value)

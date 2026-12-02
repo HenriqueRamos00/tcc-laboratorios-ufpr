@@ -113,7 +113,7 @@ describe('skeletons das telas do cliente', () => {
       fixture.detectChanges();
 
       expect(region(view)).toBeNull();
-      expect(view.querySelector('h1')?.textContent).toContain('Indicadores de Saúde');
+      expect(view.querySelector('h1')?.textContent).toContain('Indicadores de saúde');
     });
   });
 
@@ -300,7 +300,7 @@ describe('skeletons das telas do cliente', () => {
       renderMeasuredTable(fixture);
 
       expect(region(view)).toBeNull();
-      expect(view.querySelector('h1')?.textContent).toContain('Conclusão da Análise');
+      expect(view.querySelector('h1')?.textContent).toContain('Conclusão da análise');
       expect(view.textContent).not.toContain('Carregando');
       expect(view.querySelector('section p app-skeleton')?.getAttribute('aria-hidden')).toBe('true');
       expect(view.querySelector('tbody[data-skeleton]')).not.toBeNull();

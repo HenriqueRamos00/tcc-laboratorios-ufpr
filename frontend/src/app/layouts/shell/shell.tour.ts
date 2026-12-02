@@ -29,7 +29,7 @@ export function menuTour(): TourDefinition {
         region: 'menu',
         side: 'right',
         title: 'Relatórios',
-        text: 'Esta é a página de Relatórios. Aqui você pode consultar e baixar os laudos já publicados, buscando entre todos eles ou entrando pelo orçamento que os gerou.',
+        text: 'Esta é a página de Relatórios. Aqui você busca e baixa os relatórios já publicados, ou os acessa pelo orçamento que os gerou.',
       },
       {
         id: 'menu-equipamentos',

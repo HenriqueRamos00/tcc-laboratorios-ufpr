@@ -6,18 +6,18 @@ using Xunit;
 
 namespace Portal.Tests.Quotes;
 
-public sealed class BackendLabClientDecisionRecordingTests
+public sealed class ForwardedClientDecisionRecordingTests
 {
     [Fact]
     public async Task AceiteEncaminhaAoSpringESoRetornaReciboDepoisDaConfirmacao()
     {
         DateTimeOffset recordedAt = new(2026, 11, 20, 14, 30, 0, TimeSpan.FromHours(-3));
         Submission submission = new(ClientDecisionOutcome.Recorded);
-        BackendLabClientDecisionRecording recording = new(submission, new FixedTime(recordedAt));
+        ForwardedClientDecisionRecording recording = new(submission, new FixedTime(recordedAt));
 
         ClientDecisionResult result = await recording.RecordAsync(
             "42",
-            new BackendLabClientDecisionRequest(ClientDecisionKind.Acceptance, new AcceptanceTerms(
+            new ForwardedClientDecisionRequest(ClientDecisionKind.Acceptance, new AcceptanceTerms(
                 new BillingAddress("Empresa", "12345678901234", "", "Rua", "Curitiba", "PR", "Centro",
                     "80000000", "Contato", "41999999999", ["fiscal@empresa.test", "financeiro@empresa.test"]),
                 new AcceptanceApproval("Solicitante", "Responsável", "Cargo", "Setor", new DateOnly(2026, 11, 20),
@@ -37,10 +37,10 @@ public sealed class BackendLabClientDecisionRecordingTests
     public async Task EnvioDeAmostraNaoEDelegadoAoSpringNestaEntrega()
     {
         Submission submission = new(ClientDecisionOutcome.Recorded);
-        BackendLabClientDecisionRecording recording = new(submission, TimeProvider.System);
+        ForwardedClientDecisionRecording recording = new(submission, TimeProvider.System);
 
         ClientDecisionResult result = await recording.RecordAsync(
-            "42", new BackendLabClientDecisionRequest(ClientDecisionKind.SampleShipment), CancellationToken.None);
+            "42", new ForwardedClientDecisionRequest(ClientDecisionKind.SampleShipment), CancellationToken.None);
 
         Assert.Equal(ClientDecisionOutcome.NotAllowed, result.Outcome);
         Assert.Null(submission.QuoteId);
@@ -50,10 +50,10 @@ public sealed class BackendLabClientDecisionRecordingTests
     public async Task AceiteSemTermoRetornaValidacaoAntesDeChamarOAdapter()
     {
         Submission submission = new(ClientDecisionOutcome.Recorded);
-        BackendLabClientDecisionRecording recording = new(submission, TimeProvider.System);
+        ForwardedClientDecisionRecording recording = new(submission, TimeProvider.System);
 
         await Assert.ThrowsAsync<ClientDecisionRequestRejectedException>(() => recording.RecordAsync(
-            "42", new BackendLabClientDecisionRequest(ClientDecisionKind.Acceptance), CancellationToken.None));
+            "42", new ForwardedClientDecisionRequest(ClientDecisionKind.Acceptance), CancellationToken.None));
 
         Assert.Null(submission.QuoteId);
     }
@@ -62,11 +62,11 @@ public sealed class BackendLabClientDecisionRecordingTests
     public async Task RecusaEncaminhaJustificativaOpcionalAoSpring()
     {
         Submission submission = new(ClientDecisionOutcome.Recorded);
-        BackendLabClientDecisionRecording recording = new(submission, TimeProvider.System);
+        ForwardedClientDecisionRecording recording = new(submission, TimeProvider.System);
 
         ClientDecisionResult result = await recording.RecordAsync(
             "42",
-            new BackendLabClientDecisionRequest(ClientDecisionKind.Rejection, Justification: "Motivo"),
+            new ForwardedClientDecisionRequest(ClientDecisionKind.Rejection, Justification: "Motivo"),
             CancellationToken.None);
 
         Assert.Equal(ClientDecisionOutcome.Recorded, result.Outcome);
@@ -75,13 +75,27 @@ public sealed class BackendLabClientDecisionRecordingTests
         Assert.Equal("Motivo", submission.Request?.Justification);
     }
 
+    [Fact]
+    public async Task JustificativaAcimaDoLimiteDoNegocioERecusadaAntesDeChamarOAdapter()
+    {
+        Submission submission = new(ClientDecisionOutcome.Recorded);
+        ForwardedClientDecisionRecording recording = new(submission, TimeProvider.System);
+
+        await Assert.ThrowsAsync<ClientDecisionRequestRejectedException>(() => recording.RecordAsync(
+            "42",
+            new ForwardedClientDecisionRequest(ClientDecisionKind.Rejection, Justification: new string('a', ClientDecisionLimits.Justification + 1)),
+            CancellationToken.None));
+
+        Assert.Null(submission.QuoteId);
+    }
+
     private sealed class Submission(ClientDecisionOutcome outcome) : IClientDecisionSubmission
     {
         public string? QuoteId { get; private set; }
-        public BackendLabClientDecisionRequest? Request { get; private set; }
+        public ForwardedClientDecisionRequest? Request { get; private set; }
 
         public Task<ClientDecisionOutcome> SubmitAsync(
-            string quoteId, BackendLabClientDecisionRequest request, CancellationToken cancellationToken)
+            string quoteId, ForwardedClientDecisionRequest request, CancellationToken cancellationToken)
         {
             QuoteId = quoteId;
             Request = request;

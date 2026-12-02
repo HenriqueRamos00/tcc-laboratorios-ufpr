@@ -13,6 +13,8 @@ namespace Portal.Adapters.BackendLab;
 /// <summary>Adapta os endpoints de cliente do Spring para as portas da API C#.</summary>
 public sealed class BackendLabClientLabResultsRepository(HttpClient httpClient) : IClientLabResultsRepository
 {
+    private const int MaximumPageSize = 100;
+
     private static readonly JsonSerializerOptions SerializerOptions = new()
     {
         PropertyNameCaseInsensitive = false,
@@ -24,9 +26,14 @@ public sealed class BackendLabClientLabResultsRepository(HttpClient httpClient) 
         PageRequest page,
         CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(page);
-        string path = PagePath("api/client/equipments", page);
-        if (search is not null) path += "&search=" + Uri.EscapeDataString(search.Term);
+        string filter = search is null ? string.Empty : "&search=" + Uri.EscapeDataString(search.Term);
+        Page<ClientEquipment>? equipment = await ReadPagesAsync(page, (number, size) =>
+            ReadEquipmentPageAsync(PagePath("api/client/equipments", number, size) + filter, cancellationToken));
+        return equipment ?? throw InvalidResponse("A lista de equipamentos do Spring não pode ser nula.");
+    }
+
+    private async Task<Page<ClientEquipment>?> ReadEquipmentPageAsync(string path, CancellationToken cancellationToken)
+    {
         using CancellationTokenSource operation = CreateOperationTimeout(cancellationToken);
         using HttpResponseMessage response = await SendAsync(
             new HttpRequestMessage(HttpMethod.Get, path), operation, cancellationToken);
@@ -53,16 +60,21 @@ public sealed class BackendLabClientLabResultsRepository(HttpClient httpClient) 
         return value?.ToClientEquipment() ?? throw InvalidResponse("O equipamento do Spring não pode ser nulo.");
     }
 
-    public async Task<Page<ClientAnalysis>?> ListAnalysesOfEquipmentAsync(
+    public Task<Page<ClientAnalysis>?> ListAnalysesOfEquipmentAsync(
         string equipmentId,
         PageRequest page,
         CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(page);
         string path = $"api/client/equipments/{Uri.EscapeDataString(RequiredId(equipmentId))}/analyses";
+        return ReadPagesAsync(page, (number, size) =>
+            ReadAnalysisPageAsync(PagePath(path, number, size), cancellationToken));
+    }
+
+    private async Task<Page<ClientAnalysis>?> ReadAnalysisPageAsync(string path, CancellationToken cancellationToken)
+    {
         using CancellationTokenSource operation = CreateOperationTimeout(cancellationToken);
         using HttpResponseMessage response = await SendAsync(
-            new HttpRequestMessage(HttpMethod.Get, PagePath(path, page)), operation, cancellationToken);
+            new HttpRequestMessage(HttpMethod.Get, path), operation, cancellationToken);
         if (response.StatusCode == HttpStatusCode.NotFound) return null;
         await EnsureSuccessAsync(response, cancellationToken);
         SpringPage<SpringAnalysis?> value = await ReadResponseAsync<SpringPage<SpringAnalysis?>>(response, operation, cancellationToken);
@@ -73,6 +85,33 @@ public sealed class BackendLabClientLabResultsRepository(HttpClient httpClient) 
             Positive(value.Page, "page"),
             PageSize(value.PageSize),
             NonNegative(value.TotalItems, "totalItems"));
+    }
+
+    private static async Task<Page<T>?> ReadPagesAsync<T>(
+        PageRequest page,
+        Func<int, int, Task<Page<T>?>> readSpringPage)
+    {
+        ArgumentNullException.ThrowIfNull(page);
+
+        if (page.PageSize <= MaximumPageSize) return await readSpringPage(page.Page, page.PageSize);
+
+        int first = page.Offset / MaximumPageSize + 1;
+        int last = (page.Offset + page.PageSize - 1) / MaximumPageSize + 1;
+        List<T> items = [];
+        int totalCount = 0;
+
+        for (int number = first; number <= last; number++)
+        {
+            Page<T>? part = await readSpringPage(number, MaximumPageSize);
+            if (part is null) return null;
+
+            totalCount = part.TotalCount;
+            items.AddRange(part.Items);
+            if (part.Items.Count < MaximumPageSize) break;
+        }
+
+        int skipped = page.Offset - (first - 1) * MaximumPageSize;
+        return new Page<T>([.. items.Skip(skipped).Take(page.PageSize)], page.Page, page.PageSize, totalCount);
     }
 
     public async Task<ClientAnalysis?> GetAnalysisAsync(string reportId, CancellationToken cancellationToken)
@@ -169,15 +208,15 @@ public sealed class BackendLabClientLabResultsRepository(HttpClient httpClient) 
     private static bool IsOwnTimeout(CancellationTokenSource operation, CancellationToken consumerToken) =>
         operation.IsCancellationRequested && !consumerToken.IsCancellationRequested;
 
-    private static string PagePath(string path, PageRequest page) =>
-        $"{path}?page={page.Page.ToString(CultureInfo.InvariantCulture)}&pageSize={page.PageSize.ToString(CultureInfo.InvariantCulture)}";
+    private static string PagePath(string path, int page, int pageSize) =>
+        $"{path}?page={page.ToString(CultureInfo.InvariantCulture)}&pageSize={pageSize.ToString(CultureInfo.InvariantCulture)}";
 
     private static string RequiredId(string? value) => string.IsNullOrWhiteSpace(value)
         ? throw InvalidResponse("A resposta ou consulta não contém um identificador.")
         : value.Trim();
 
     private static int Positive(int value, string name) => value > 0 ? value : throw InvalidResponse($"Campo {name} inválido.");
-    private static int PageSize(int value) => value is > 0 and <= 100 ? value : throw InvalidResponse("Campo pageSize inválido.");
+    private static int PageSize(int value) => value is > 0 and <= MaximumPageSize ? value : throw InvalidResponse("Campo pageSize inválido.");
     private static int NonNegative(int value, string name) => value >= 0 ? value : throw InvalidResponse($"Campo {name} inválido.");
     private static ClientLabSourceUnavailableException InvalidResponse(string message) => new(message);
 

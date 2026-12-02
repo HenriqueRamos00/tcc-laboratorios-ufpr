@@ -61,7 +61,7 @@ function viewSteps(view: HealthTourView): TourStep[] {
     target: 'indicadores-gases-criterios',
     side: 'bottom',
     title: 'Critério de análise',
-    text: '"Critérios LACTEC" mostra a conformidade e a evolução dos gases. "Métodos de Diagnóstico" aplica os métodos clássicos de interpretação aos mesmos gases.',
+    text: '"Critérios LACTEC" mostra a conformidade e a evolução dos gases. "Métodos de diagnóstico" aplica os métodos clássicos de interpretação aos mesmos gases.',
   };
 
   if (view === 'fisico-quimico') return resultSteps(view);
@@ -95,7 +95,7 @@ export function healthIndicatorsTour(view: HealthTourView): TourDefinition {
         target: 'indicadores-abas',
         side: 'bottom',
         title: 'Tipo de ensaio',
-        text: 'Alterne entre os ensaios Físico-Químicos e os Gases Dissolvidos. Uma aba fica travada quando não há análise daquele tipo.',
+        text: 'Alterne entre os ensaios físico-químicos e os gases dissolvidos. Uma aba fica travada quando não há análise daquele tipo.',
       },
       ...viewSteps(view),
       {

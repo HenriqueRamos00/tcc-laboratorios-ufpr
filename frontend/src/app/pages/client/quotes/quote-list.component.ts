@@ -75,7 +75,7 @@ const CARD_PLACEHOLDER_COUNT = 3;
 const FILTER_TABS: ReadonlyArray<FilterTab> = [
   { value: 'todos', label: 'Todos' },
   { value: 'pendentes', label: 'Pendentes de aceite' },
-  { value: 'andamento', label: 'Em Andamento' },
+  { value: 'andamento', label: 'Em andamento' },
   { value: 'finalizados', label: 'Finalizados' },
   { value: 'cancelados', label: 'Cancelados' },
 ];

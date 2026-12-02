@@ -3,7 +3,7 @@ using Portal.Domain.Quotes;
 
 namespace Portal.Application.Quotes;
 
-public sealed class BackendLabClientDecisionRecording(
+public sealed class ForwardedClientDecisionRecording(
     IClientDecisionSubmission submission,
     TimeProvider time) : IForRecordingClientDecisions
 {
@@ -14,7 +14,7 @@ public sealed class BackendLabClientDecisionRecording(
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        if (request is not BackendLabClientDecisionRequest backendLabRequest)
+        if (request is not ForwardedClientDecisionRequest forwardedRequest)
             return new ClientDecisionResult(ClientDecisionOutcome.NotAllowed);
 
         if (request.Kind is not (
@@ -27,12 +27,12 @@ public sealed class BackendLabClientDecisionRecording(
         if (request.Kind == ClientDecisionKind.PurchaseOrder && request.PurchaseOrder is null)
             throw new ClientDecisionRequestRejectedException("Envie a ordem de compra.");
 
-        ClientDecisionOutcome outcome = await submission.SubmitAsync(quoteId, backendLabRequest, cancellationToken);
+        ClientDecisionAdmission.EnsureFieldsWithinTheRules(request);
+
+        ClientDecisionOutcome outcome = await submission.SubmitAsync(quoteId, forwardedRequest, cancellationToken);
         if (outcome != ClientDecisionOutcome.Recorded)
             return new ClientDecisionResult(outcome);
 
-        // O contrato público retorna um recibo da chamada. O identificador da decisão e
-        // a data persistidos continuam sob responsabilidade do Spring.
         ClientDecisionReceipt receipt = new(Guid.NewGuid(), request.Kind, time.GetUtcNow());
         return new ClientDecisionResult(ClientDecisionOutcome.Recorded, Receipt: receipt);
     }

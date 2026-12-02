@@ -76,16 +76,16 @@ const NOT_REPORTED = 'Não informado';
 const COLUMNS: readonly DataTableColumn<Equipment>[] = [
   {
     key: 'serialNumber',
-    header: 'Número de Série',
+    header: 'Número de série',
     value: (equipment) => equipment.serialNumber ?? NOT_REPORTED,
   },
   { key: 'tag', header: 'TAG', value: (equipment) => equipment.equipmentTag ?? equipment.tag },
   {
     key: 'type',
-    header: 'Tipo de Equipamento',
+    header: 'Tipo de equipamento',
     value: (equipment) => equipment.type ?? NOT_REPORTED,
   },
-  { key: 'reportCount', header: 'Laudos', value: (equipment) => equipment.reportCount },
+  { key: 'reportCount', header: 'Relatórios', value: (equipment) => equipment.reportCount },
   { key: 'status', header: 'Situação' },
 ];
 

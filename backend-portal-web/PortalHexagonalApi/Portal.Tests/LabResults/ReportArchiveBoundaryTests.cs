@@ -67,7 +67,7 @@ public sealed class ClientReportArchiveTests
     private const string Equipment = "eq-87";
 
     [Fact]
-    public async Task TheSecondPageOfTheClientBackendAlsoEntersTheArchive()
+    public async Task TheWholeArchiveIsAskedOfThePortInOneReadingWhateverTheSourceBehindIt()
     {
         PagedAnalyses source = new([.. Enumerable.Range(1, 150).Select(index => Analysis(index))]);
         ClientLabResultsConsultation consultation = new(source, new NoDocuments());
@@ -77,7 +77,7 @@ public sealed class ClientReportArchiveTests
 
         Assert.NotNull(archive);
         Assert.Equal(150, archive!.Entries.Count);
-        Assert.Equal(2, source.PagesAsked.Count);
+        Assert.Equal([new PageRequest(1, EquipmentReportArchive.MaxReports)], source.PagesAsked);
         Assert.StartsWith("Cromatografia/", archive.Entries[0].Name, StringComparison.Ordinal);
         Assert.Contains("REL-0150", archive.Entries[0].Name, StringComparison.Ordinal);
     }

@@ -94,7 +94,7 @@ describe('QuoteListComponent, ajuda guiada', () => {
 
     await tour.startPage();
     await mostrando('Filtrar por situação');
-    await avancarAte('Verificar Status');
+    await avancarAte('Verificar status');
     expect(janelaDeStatus()).toBeNull();
 
     await avancarAte('Linha de etapas');
@@ -105,7 +105,7 @@ describe('QuoteListComponent, ajuda guiada', () => {
 
     await avancarAte('O que acontece agora');
     await avancarAte('Baixar e falar com o laboratório');
-    await avancarAte('Visualizar Orçamento');
+    await avancarAte('Visualizar orçamento');
     await ate(() => janelaDeStatus() === null, 'janela de status fechada ao sair da cena');
   });
 

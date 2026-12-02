@@ -19,7 +19,7 @@ const ENDERECO_TEMPORARIO = 'blob:quote-de-teste';
 const DADOS: ProposalStatusDialogData = {
   proposalId: 'EAQ_2026_45496_V_1',
   quoteId: 'quote-15',
-  title: 'Etapas da Análise Técnica das amostras',
+  title: 'Etapas da análise técnica das amostras',
   steps: PIPELINE_STAGES.map((stage) => ({
     key: stage.key,
     label: stage.label,

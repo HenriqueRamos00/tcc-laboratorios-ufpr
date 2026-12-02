@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Logging.Abstractions;
 
 using Portal.Adapters.AutoLab;
 using Portal.Adapters.CompanyRecords;
@@ -1063,6 +1064,8 @@ public sealed class ReportLoadTests : IDisposable
         AutoLabCompanyRecordsSource records,
         AutoLabQueryLimits limits)
     {
-        return new AutoLabReportIssueRepository(context, records, limits, new MemoryCache(new MemoryCacheOptions()));
+        return new AutoLabReportIssueRepository(
+            context, records, limits, new MemoryCache(new MemoryCacheOptions()),
+            NullLogger<AutoLabReportIssueRepository>.Instance);
     }
 }

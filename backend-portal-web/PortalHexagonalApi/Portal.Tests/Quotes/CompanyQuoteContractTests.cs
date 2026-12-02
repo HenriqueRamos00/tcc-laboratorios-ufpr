@@ -12,6 +12,7 @@ using Portal.Application.Paging;
 using Portal.Application.Quotes;
 using Portal.Application.ReportDocuments;
 using Portal.Application.Visibility;
+using Portal.Domain.Reports;
 using Portal.Tests.Authentication;
 using Xunit;
 
@@ -319,7 +320,7 @@ public sealed class CompanyQuoteContractTests
         {
             Codes.Add(quoteCode);
             LabReport report = new(Guid.Parse("19d6b0d0-c90d-4c10-80b7-702ff9f5839e"), "LACTEC-00001/2024", "SOL-2024-00001",
-                quoteCode, "AM-00001/2024-001", "Óleo isolante", "EMPRESA DE ENERGIA", "Publicado", null, null, null, false);
+                quoteCode, "AM-00001/2024-001", "Óleo isolante", "EMPRESA DE ENERGIA", ReportSituation.Published, null, null, null, false);
             return Task.FromResult(Page<LabReport>.Of([report], page));
         }
 

@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 
-export type StatusPillTone = 'normal' | 'alerta' | 'nao-conforme' | 'neutro';
+export type StatusPillTone = 'normal' | 'alerta' | 'nao-conforme' | 'informativo' | 'neutro';
 
 export const STATUS_PILL_SLOT_CLASS = 'inline-flex h-6 w-40 shrink-0 items-center';
 
@@ -12,6 +12,7 @@ export const STATUS_PILL_TONE_CLASS: Record<StatusPillTone, string> = {
   normal: 'bg-lactec-tarja-normal text-lactec-on-tarja-normal',
   alerta: 'bg-lactec-tarja-alerta text-lactec-on-tarja-alerta',
   'nao-conforme': 'bg-lactec-tarja-nao-conforme text-lactec-on-tarja-nao-conforme',
+  informativo: 'bg-lactec-primary text-lactec-on-primary',
   neutro: 'bg-lactec-muted text-white',
 };
 

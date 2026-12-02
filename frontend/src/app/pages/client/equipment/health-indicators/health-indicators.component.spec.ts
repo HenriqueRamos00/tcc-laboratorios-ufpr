@@ -520,7 +520,7 @@ describe('HealthIndicatorsComponent, gases abaixo dos valores típicos e tipo do
     const texto = raiz.querySelector('#painel-metodos')?.textContent ?? '';
 
     expect(raiz.textContent).toContain('Tipo do óleo: Óleo vegetal (éster natural)');
-    expect(raiz.querySelector('#aba-metodos')?.textContent).toContain('Métodos de Diagnóstico (Vegetal)');
+    expect(raiz.querySelector('#aba-metodos')?.textContent).toContain('Métodos de diagnóstico (Vegetal)');
     expect(texto).toContain('Método não aplicável a este tipo de óleo');
     expect(raiz.querySelectorAll('app-duval-triangle').length).toBe(0);
   });

@@ -109,7 +109,7 @@ export class ReportListComponent {
 
   protected readonly reportEmptyDescription = computed(() => {
     if (this.reportSearch().trim()) return 'Revise o termo informado na busca.';
-    return this.laboratoryFilter() ? 'Não há laudos publicados deste laboratório.' : undefined;
+    return this.laboratoryFilter() ? 'Não há relatórios publicados deste laboratório.' : undefined;
   });
 
   private readonly reportRequest = computed<ReportRequest>(() => ({

@@ -11,7 +11,7 @@ export function quoteListTour(statusDialog: TourScene): TourDefinition {
         target: 'orcamentos-filtros',
         side: 'bottom',
         title: 'Filtrar por situação',
-        text: 'Escolha entre Todos, Pendentes de aceite, Em Andamento, Finalizados e Cancelados para ver só os orçamentos daquela situação. Em telas estreitas, as mesmas opções ficam reunidas em um seletor.',
+        text: 'Escolha entre Todos, Pendentes de aceite, Em andamento, Finalizados e Cancelados para ver só os orçamentos daquela situação. Em telas estreitas, as mesmas opções ficam reunidas em um seletor.',
       },
       {
         id: 'busca',
@@ -37,7 +37,7 @@ export function quoteListTour(statusDialog: TourScene): TourDefinition {
         id: 'verificar-status',
         target: 'orcamento-verificar-status',
         side: 'left',
-        title: 'Verificar Status',
+        title: 'Verificar status',
         text: 'Abre o andamento completo do orçamento. Quando o relatório já foi publicado, o botão leva direto aos relatórios. Veja a seguir o que essa janela mostra.',
       },
       {
@@ -70,7 +70,7 @@ export function quoteListTour(statusDialog: TourScene): TourDefinition {
         id: 'visualizar',
         target: 'orcamento-visualizar',
         side: 'left',
-        title: 'Visualizar Orçamento',
+        title: 'Visualizar orçamento',
         text: 'Abre a proposta completa, onde você lê o documento e pode aceitar ou recusar. O botão só aparece depois que a proposta foi escrita.',
       },
       {

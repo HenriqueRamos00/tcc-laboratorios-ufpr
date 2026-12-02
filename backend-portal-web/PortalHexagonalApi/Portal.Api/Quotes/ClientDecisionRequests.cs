@@ -1,7 +1,7 @@
 using System.Net.Mail;
 using System.Text;
-using System.Text.RegularExpressions;
 
+using Portal.Domain.Companies;
 using Portal.Domain.Quotes;
 
 namespace Portal.Api.Quotes;
@@ -28,7 +28,7 @@ public sealed record AcceptanceApprovalRequest(
     bool AllowsResultsByEmail,
     string? ResultsEmail);
 
-public sealed partial record AcceptanceTermsRequest(BillingAddressRequest? Billing, AcceptanceApprovalRequest? Approval)
+public sealed record AcceptanceTermsRequest(BillingAddressRequest? Billing, AcceptanceApprovalRequest? Approval)
 {
     public bool TryToTerms(out AcceptanceTerms terms, out string problem)
     {
@@ -41,16 +41,16 @@ public sealed partial record AcceptanceTermsRequest(BillingAddressRequest? Billi
             return false;
         }
 
-        string company = Required(Billing.Company, "billing.company", FieldLimits.CompanyName, problems);
-        string cnpj = Formatted(Billing.Cnpj, "billing.cnpj", CnpjFormat(), required: true, problems).ToUpperInvariant();
-        string street = Required(Billing.Street, "billing.street", FieldLimits.Street, problems);
-        string city = Required(Billing.City, "billing.city", FieldLimits.City, problems);
-        string state = Formatted(Billing.State, "billing.state", StateFormat(), required: true, problems).ToUpperInvariant();
-        string postalCode = Formatted(Billing.PostalCode, "billing.postalCode", PostalCodeFormat(), required: true, problems);
-        string requesterName = Required(Approval.RequesterName, "approval.requesterName", FieldLimits.PersonName, problems);
-        string responsibleName = Required(Approval.ResponsibleName, "approval.responsibleName", FieldLimits.PersonName, problems);
-        string jobTitle = Required(Approval.JobTitle, "approval.jobTitle", FieldLimits.JobTitle, problems);
-        string resultsEmail = Optional(Approval.ResultsEmail, "approval.resultsEmail", FieldLimits.Email, problems);
+        string company = Required(Billing.Company, "billing.company", ClientDecisionLimits.CompanyName, problems);
+        string cnpj = Formatted(Billing.Cnpj, "billing.cnpj", CompanyRegistration.IsCnpj, required: true, problems).ToUpperInvariant();
+        string street = Required(Billing.Street, "billing.street", ClientDecisionLimits.Street, problems);
+        string city = Required(Billing.City, "billing.city", ClientDecisionLimits.City, problems);
+        string state = Formatted(Billing.State, "billing.state", ClientDecisionLimits.IsState, required: true, problems).ToUpperInvariant();
+        string postalCode = Formatted(Billing.PostalCode, "billing.postalCode", ClientDecisionLimits.IsPostalCode, required: true, problems);
+        string requesterName = Required(Approval.RequesterName, "approval.requesterName", ClientDecisionLimits.PersonName, problems);
+        string responsibleName = Required(Approval.ResponsibleName, "approval.responsibleName", ClientDecisionLimits.PersonName, problems);
+        string jobTitle = Required(Approval.JobTitle, "approval.jobTitle", ClientDecisionLimits.JobTitle, problems);
+        string resultsEmail = Optional(Approval.ResultsEmail, "approval.resultsEmail", ClientDecisionLimits.Email, problems);
 
         if (Approval.Date is null) problems.Add("approval.date");
         if (Approval.AllowsResultsByEmail && resultsEmail.Length == 0) problems.Add("approval.resultsEmail");
@@ -59,21 +59,21 @@ public sealed partial record AcceptanceTermsRequest(BillingAddressRequest? Billi
         BillingAddress billing = new(
             company,
             cnpj,
-            UnmaskedUpTo(Billing.StateRegistration, "billing.stateRegistration", FieldLimits.StateRegistration, problems),
+            UnmaskedUpTo(Billing.StateRegistration, "billing.stateRegistration", ClientDecisionLimits.StateRegistration, problems),
             street,
             city,
             state,
-            Optional(Billing.District, "billing.district", FieldLimits.District, problems),
+            Optional(Billing.District, "billing.district", ClientDecisionLimits.District, problems),
             postalCode,
-            Optional(Billing.Contact, "billing.contact", FieldLimits.PersonName, problems),
-            Formatted(Billing.Phone, "billing.phone", PhoneFormat(), required: false, problems),
+            Optional(Billing.Contact, "billing.contact", ClientDecisionLimits.PersonName, problems),
+            Formatted(Billing.Phone, "billing.phone", ClientDecisionLimits.IsPhone, required: false, problems),
             InvoiceEmailList(Billing.InvoiceEmails, problems));
 
         AcceptanceApproval approval = new(
             requesterName,
             responsibleName,
             jobTitle,
-            Optional(Approval.Department, "approval.department", FieldLimits.Department, problems),
+            Optional(Approval.Department, "approval.department", ClientDecisionLimits.Department, problems),
             Approval.Date ?? default,
             Approval.AllowsResultsByEmail,
             resultsEmail);
@@ -94,13 +94,13 @@ public sealed partial record AcceptanceTermsRequest(BillingAddressRequest? Billi
         const string field = "billing.invoiceEmails";
         List<string> emails = [.. (values ?? []).Select(value => value?.Trim() ?? string.Empty)];
 
-        if (emails.Count is < FieldLimits.MinInvoiceEmails or > FieldLimits.MaxInvoiceEmails) problems.Add(field);
+        if (emails.Count is < ClientDecisionLimits.MinInvoiceEmails or > ClientDecisionLimits.MaxInvoiceEmails) problems.Add(field);
 
         HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
         for (int position = 0; position < emails.Count; position++)
         {
             string email = emails[position];
-            if (email.Length > FieldLimits.Email || !IsEmail(email) || !seen.Add(email))
+            if (email.Length > ClientDecisionLimits.Email || !IsEmail(email) || !seen.Add(email))
                 problems.Add($"{field}[{position}]");
         }
 
@@ -112,10 +112,10 @@ public sealed partial record AcceptanceTermsRequest(BillingAddressRequest? Billi
         && MailAddress.TryCreate(value, out MailAddress? parsed)
         && string.Equals(parsed.Address, value, StringComparison.OrdinalIgnoreCase);
 
-    private static string Formatted(string? value, string field, Regex format, bool required, List<string> problems)
+    private static string Formatted(string? value, string field, Func<string, bool> isWellFormed, bool required, List<string> problems)
     {
         string unmasked = Unmasked(value);
-        if ((required || unmasked.Length > 0) && !format.IsMatch(unmasked)) problems.Add(field);
+        if ((required || unmasked.Length > 0) && !isWellFormed(unmasked)) problems.Add(field);
         return unmasked;
     }
 
@@ -128,18 +128,6 @@ public sealed partial record AcceptanceTermsRequest(BillingAddressRequest? Billi
 
     private static string Unmasked(string? value) =>
         string.Concat((value ?? string.Empty).Where(char.IsAsciiLetterOrDigit));
-
-    [GeneratedRegex(@"\A[A-Za-z0-9]{12}[0-9]{2}\z", RegexOptions.CultureInvariant)]
-    private static partial Regex CnpjFormat();
-
-    [GeneratedRegex(@"\A[A-Za-z]{2}\z", RegexOptions.CultureInvariant)]
-    private static partial Regex StateFormat();
-
-    [GeneratedRegex(@"\A[0-9]{8}\z", RegexOptions.CultureInvariant)]
-    private static partial Regex PostalCodeFormat();
-
-    [GeneratedRegex(@"\A[0-9]{10,15}\z", RegexOptions.CultureInvariant)]
-    private static partial Regex PhoneFormat();
 
     private static string Required(string? value, string field, int maxLength, List<string> problems)
     {
@@ -156,7 +144,4 @@ public sealed partial record AcceptanceTermsRequest(BillingAddressRequest? Billi
     }
 }
 
-public sealed record RejectionRequest(string? Justification)
-{
-    public const int MaxLength = FieldLimits.Justification;
-}
+public sealed record RejectionRequest(string? Justification);

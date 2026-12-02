@@ -11,7 +11,7 @@ const SECTION_NAMES: Readonly<Record<string, string>> = {
   quotes: 'Orçamentos',
   relatorios: 'Relatórios',
   equipamentos: 'Equipamentos',
-  indicadores: 'Indicadores de Saúde',
+  indicadores: 'Indicadores de saúde',
 };
 
 /** O nome do registro quando o destino é um detalhe, cujo último segmento é identificador. */

@@ -32,7 +32,7 @@ public sealed class BackendLabQuoteDecisionControllerTests
         Assert.Equal(StatusCodes.Status201Created, response.StatusCode);
         Assert.IsType<ClientDecisionResponse>(response.Value);
         Assert.NotNull(submitted);
-        Assert.IsType<BackendLabClientDecisionRequest>(submitted);
+        Assert.IsType<ForwardedClientDecisionRequest>(submitted);
         Assert.Equal(ClientDecisionKind.Acceptance, submitted.Kind);
     }
 
@@ -54,7 +54,7 @@ public sealed class BackendLabQuoteDecisionControllerTests
         ObjectResult response = Assert.IsType<ObjectResult>(action);
         Assert.Equal(StatusCodes.Status201Created, response.StatusCode);
         Assert.IsType<ClientDecisionResponse>(response.Value);
-        BackendLabClientDecisionRequest request = Assert.IsType<BackendLabClientDecisionRequest>(submitted);
+        ForwardedClientDecisionRequest request = Assert.IsType<ForwardedClientDecisionRequest>(submitted);
         Assert.Equal(ClientDecisionKind.Rejection, request.Kind);
         Assert.Equal("Motivo", request.Justification);
     }
@@ -75,7 +75,7 @@ public sealed class BackendLabQuoteDecisionControllerTests
 
         ObjectResult response = Assert.IsType<ObjectResult>(action);
         Assert.Equal(StatusCodes.Status201Created, response.StatusCode);
-        BackendLabClientDecisionRequest request = Assert.IsType<BackendLabClientDecisionRequest>(submitted);
+        ForwardedClientDecisionRequest request = Assert.IsType<ForwardedClientDecisionRequest>(submitted);
         Assert.Equal(ClientDecisionKind.Rejection, request.Kind);
         Assert.Equal(string.Empty, request.Justification);
     }

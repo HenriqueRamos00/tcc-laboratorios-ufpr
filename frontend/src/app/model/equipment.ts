@@ -10,7 +10,7 @@ export const EQUIPMENT_STATUS_LABEL: Record<EquipmentOverallStatus, string> = {
   alerta: 'Alerta',
   normal: 'Normal',
   'sem-classificacao': 'Sem classificação',
-  'sem-laudo': 'Sem laudo',
+  'sem-laudo': 'Sem resultado',
 };
 
 export const EQUIPMENT_STATUS_ORDER: readonly EquipmentOverallStatus[] = [

@@ -67,7 +67,7 @@ const TRANSFORMERS: readonly Transformer[] = [
 })
 class TableHostComponent {
   readonly columns: readonly DataTableColumn<Transformer>[] = [
-    { key: 'serial', header: 'Número de Série' },
+    { key: 'serial', header: 'Número de série' },
     { key: 'tag', header: 'TAG' },
     { key: 'voltage', header: 'Tensão', value: (row) => row.voltage },
     { key: 'reports', header: 'Laudos', value: (row) => row.reports, align: 'end' },
@@ -305,7 +305,7 @@ describe('DataTableComponent', () => {
       );
 
       expect(element.querySelector('caption')?.textContent).toBe('Transformadores da empresa');
-      expect(headers).toEqual(['Número de Série', 'TAG', 'Tensão', 'Laudos', 'Ações']);
+      expect(headers).toEqual(['Número de série', 'TAG', 'Tensão', 'Laudos', 'Ações']);
       expect(cells(element, 0)).toEqual(['571289', '884120']);
       expect(cells(element, 3)).toEqual(['4', '1']);
     });
@@ -467,7 +467,7 @@ describe('DataTableComponent', () => {
       const cards = Array.from(element.querySelectorAll<HTMLElement>('li[data-row]'));
       expect(cards.length).toBe(TRANSFORMERS.length);
       expect(Array.from(cards[0].querySelectorAll('dt')).map((label) => label.textContent?.trim())).toEqual([
-        'Número de Série',
+        'Número de série',
         'TAG',
         'Tensão',
         'Laudos',

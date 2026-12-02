@@ -54,7 +54,7 @@ describe('StatusPillComponent', () => {
   });
 
   it('todas as variantes levam as mesmas classes de forma e de tamanho', () => {
-    const tons: StatusPillTone[] = ['normal', 'alerta', 'nao-conforme', 'neutro'];
+    const tons: StatusPillTone[] = ['normal', 'alerta', 'nao-conforme', 'informativo', 'neutro'];
     const parado = botaoDe(montarBotao());
     const rodando = botaoDe(montarBotao({ loading: true }));
 

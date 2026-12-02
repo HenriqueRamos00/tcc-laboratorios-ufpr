@@ -460,7 +460,7 @@ describe('EquipmentListComponent: situação pelos laudos', () => {
       'Não conforme: 0 equipamentos',
       'Alerta: 0 equipamentos',
       'Normal: 0 equipamentos',
-      'Sem laudo: 0 equipamentos',
+      'Sem resultado: 0 equipamentos',
     ]);
 
     escolherSituacao(fixture, 'sem-laudo');
@@ -727,7 +727,7 @@ describe('EquipmentListComponent: botão Atualizar do título', () => {
     const titulo = botaoDoTitulo(fixture) as HTMLButtonElement;
 
     expect(titulo.closest('[acoes]')?.parentElement?.querySelector('h1')?.textContent)
-      .toContain('Listagem de Equipamentos');
+      .toContain('Equipamentos');
     expect(titulo.closest('[acoes]')?.parentElement?.classList).toContain('justify-between');
     for (const classe of ['bg-lactec-primary', 'text-lactec-on-primary', 'rounded-lg', 'font-semibold']) {
       expect(titulo.classList).toContain(classe);
@@ -1030,7 +1030,7 @@ describe('EquipmentListComponent: botões de situação com a contagem', () => {
       'Não conforme: 60 equipamentos',
       'Alerta: 12 equipamentos',
       'Normal: 1 equipamento',
-      'Sem laudo: 4 equipamentos',
+      'Sem resultado: 4 equipamentos',
       'Sem classificação: 2 equipamentos',
     ]);
     expect(situacaoApertada(fixture)).toEqual(['Todos: 252 equipamentos']);
@@ -1082,7 +1082,7 @@ describe('EquipmentListComponent: botões de situação com a contagem', () => {
       'Não conforme: 60 equipamentos',
       'Alerta: 3 equipamentos',
       'Normal: 0 equipamentos',
-      'Sem laudo: 4 equipamentos',
+      'Sem resultado: 4 equipamentos',
       'Sem classificação: 2 equipamentos',
     ]);
 
@@ -1114,7 +1114,7 @@ describe('EquipmentListComponent: botões de situação com a contagem', () => {
       'Não conforme: 61 equipamentos',
       'Alerta: 13 equipamentos',
       'Normal: 1 equipamento',
-      'Sem laudo: 3 equipamentos',
+      'Sem resultado: 3 equipamentos',
       'Sem classificação: 2 equipamentos',
     ]);
     expect(situacoes(fixture)).toEqual(['Não conforme', 'Alerta', 'Normal']);
@@ -1275,14 +1275,14 @@ describe('EquipmentListComponent: botões de situação com a contagem', () => {
       'Não conforme: quantidade indisponível',
       'Alerta: quantidade indisponível',
       'Normal: quantidade indisponível',
-      'Sem laudo: quantidade indisponível',
+      'Sem resultado: quantidade indisponível',
     ]);
 
     escolherSituacao(fixture, 'sem-laudo');
     http.expectOne(`${FIRST_PAGE}&status=sem-laudo`).flush([], { headers: { 'X-Total-Count': '0' } });
     fixture.detectChanges();
 
-    expect(situacaoApertada(fixture)).toEqual(['Sem laudo: quantidade indisponível']);
+    expect(situacaoApertada(fixture)).toEqual(['Sem resultado: quantidade indisponível']);
     fixture.destroy();
   }));
 });

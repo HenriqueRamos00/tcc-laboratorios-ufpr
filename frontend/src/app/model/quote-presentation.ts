@@ -38,34 +38,34 @@ export interface StatusBadge {
 export const STATUS_BADGE: Record<RequestStatus, StatusBadge> = {
   qualificacao: { label: 'Qualificação', badgeClass: 'bg-lactec-etapa-qualificacao-surface text-lactec-etapa-qualificacao-ink' },
   'analise-da-area': {
-    label: 'Em Análise pela Área',
+    label: 'Em análise pela área',
     badgeClass: 'bg-lactec-etapa-analise-da-area-surface text-lactec-etapa-analise-da-area-ink',
   },
   'elaborando-proposta': {
-    label: 'Elaborando Proposta',
+    label: 'Elaborando proposta',
     badgeClass: 'bg-lactec-etapa-elaborando-proposta-surface text-lactec-etapa-elaborando-proposta-ink',
   },
-  negociacao: { label: 'Em Negociação', badgeClass: 'bg-lactec-etapa-negociacao-surface text-lactec-etapa-negociacao-ink' },
+  negociacao: { label: 'Em negociação', badgeClass: 'bg-lactec-etapa-negociacao-surface text-lactec-etapa-negociacao-ink' },
   'aprovado-pelo-cliente': {
-    label: 'Aprovado pelo Cliente',
+    label: 'Aprovado pelo cliente',
     badgeClass: 'bg-lactec-etapa-aprovado-pelo-cliente-surface text-lactec-etapa-aprovado-pelo-cliente-ink',
   },
   'aguardando-amostra': {
-    label: 'Aguardando Entrega da Amostra',
+    label: 'Aguardando entrega da amostra',
     badgeClass: 'bg-lactec-etapa-aguardando-amostra-surface text-lactec-etapa-aguardando-amostra-ink',
   },
   recebido: { label: 'Recebido', badgeClass: 'bg-lactec-etapa-recebido-surface text-lactec-etapa-recebido-ink' },
   protocolado: { label: 'Protocolado', badgeClass: 'bg-lactec-etapa-negociacao-surface text-lactec-etapa-negociacao-ink' },
-  'em-execucao': { label: 'Em Execução', badgeClass: 'bg-lactec-etapa-analise-da-area-surface text-lactec-etapa-analise-da-area-ink' },
+  'em-execucao': { label: 'Em execução', badgeClass: 'bg-lactec-etapa-analise-da-area-surface text-lactec-etapa-analise-da-area-ink' },
   completo: { label: 'Completo', badgeClass: 'bg-lactec-etapa-completo-surface text-lactec-etapa-completo-ink' },
   validado: { label: 'Validado', badgeClass: 'bg-lactec-etapa-validado-surface text-lactec-etapa-validado-ink' },
   finalizado: { label: 'Finalizado', badgeClass: 'bg-lactec-etapa-finalizado-surface text-lactec-etapa-finalizado-ink' },
   'elaborando-relatorio': {
-    label: 'Elaborando Relatório',
+    label: 'Elaborando relatório',
     badgeClass: 'bg-lactec-etapa-elaborando-relatorio-surface text-lactec-etapa-elaborando-relatorio-ink',
   },
   'relatorio-publicado': {
-    label: 'Relatório Publicado',
+    label: 'Relatório publicado',
     badgeClass: 'bg-lactec-etapa-relatorio-publicado-surface text-lactec-etapa-relatorio-publicado-ink',
   },
   cancelado: { label: 'Cancelado', badgeClass: 'bg-lactec-etapa-cancelado-surface text-lactec-etapa-cancelado-ink' },

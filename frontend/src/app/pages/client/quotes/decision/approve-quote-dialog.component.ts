@@ -6,7 +6,7 @@ import { DialogShellComponent } from '@shared/components/dialog-shell/dialog-she
 import type { ApprovalMethod } from '@/app/model/acceptance';
 
 // Bifurcação do aceite (HU-09): o cliente pode anexar a ordem de compra que já
-// possui ou preencher o Termo de Aceite (Anexo II) pelo portal.
+// possui ou preencher o Termo de aceite (Anexo II) pelo portal.
 @Component({
   selector: 'app-aprovar-quote-dialog',
   standalone: true,
@@ -20,7 +20,7 @@ import type { ApprovalMethod } from '@/app/model/acceptance';
                  text-lactec-on-primary hover:bg-lactec-primary-deep-strong"
           (click)="escolher('ordem-de-compra')"
         >
-          Tenho Ordem de Compra
+          Tenho ordem de compra
         </button>
         <button
           type="button"
@@ -28,7 +28,7 @@ import type { ApprovalMethod } from '@/app/model/acceptance';
                  text-lactec-on-primary hover:bg-lactec-primary-deep-strong"
           (click)="escolher('termo-de-aceite')"
         >
-          Preencher Termo de Aceite
+          Preencher termo de aceite
         </button>
       </div>
     </app-dialog-shell>

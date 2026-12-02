@@ -1,6 +1,5 @@
 using System.Text.RegularExpressions;
 
-using Portal.Application.LabResults.Exceptions;
 using Portal.Application.Paging;
 using Portal.Application.ReportDocuments;
 using Portal.Application.ReportDocuments.Exceptions;
@@ -10,20 +9,19 @@ using Portal.Domain.Reports;
 
 namespace Portal.Application.LabResults;
 
-/// <summary>Expõe ao consumidor os dados publicados e autorizados pelo Backend Lab.</summary>
 public sealed partial class ClientLabResultsConsultation(
     IClientLabResultsRepository results,
     IReportDocumentRepository reports) : IForConsultingClientLabResults
 {
-    private const int SpringMaximumPageSize = 100;
     private const string SaoPauloTimeZone = "America/Sao_Paulo";
     private static readonly TimeZoneInfo PortalTimeZone = TimeZoneInfo.FindSystemTimeZoneById(SaoPauloTimeZone);
-    private static readonly PageRequest FirstHundred = new(1, SpringMaximumPageSize);
+    private static readonly PageRequest MostRecentAnalysesOfEquipment = new(1, LabResultsConsultation.MaxAnalysesPerEquipment);
+    private static readonly PageRequest WholeArchive = new(1, EquipmentReportArchive.MaxReports);
 
     public Task<Page<ClientEquipment>> ListEquipmentAsync(
         EquipmentSearch? search, PageRequest page, CancellationToken cancellationToken)
     {
-        ValidatePage(page);
+        ArgumentNullException.ThrowIfNull(page);
         return results.ListEquipmentAsync(search, page, cancellationToken);
     }
 
@@ -35,7 +33,7 @@ public sealed partial class ClientLabResultsConsultation(
         PageRequest page,
         CancellationToken cancellationToken)
     {
-        ValidatePage(page);
+        ArgumentNullException.ThrowIfNull(page);
         return results.ListAnalysesOfEquipmentAsync(RequiredId(equipmentId), page, cancellationToken);
     }
 
@@ -66,29 +64,17 @@ public sealed partial class ClientLabResultsConsultation(
         CancellationToken cancellationToken)
     {
         string requestedEquipmentId = RequiredId(equipmentId);
-        Page<ClientAnalysis>? first = await results.ListAnalysesOfEquipmentAsync(
-            requestedEquipmentId, FirstHundred, cancellationToken);
+        Page<ClientAnalysis>? analyses = await results.ListAnalysesOfEquipmentAsync(
+            requestedEquipmentId, WholeArchive, cancellationToken);
 
-        if (first is null) return null;
+        if (analyses is null) return null;
 
-        if (first.TotalCount > EquipmentReportArchive.MaxReports)
-            throw new ReportArchiveTooLargeException(first.TotalCount, EquipmentReportArchive.MaxReports);
-
-        List<ClientAnalysis> analyses = [.. first.Items];
-
-        for (int pageNumber = 2; analyses.Count < first.TotalCount && first.Items.Count > 0; pageNumber++)
-        {
-            Page<ClientAnalysis>? next = await results.ListAnalysesOfEquipmentAsync(
-                requestedEquipmentId, new PageRequest(pageNumber, SpringMaximumPageSize), cancellationToken);
-
-            if (next is null || next.Items.Count == 0) break;
-
-            analyses.AddRange(next.Items);
-        }
+        if (analyses.TotalCount > EquipmentReportArchive.MaxReports)
+            throw new ReportArchiveTooLargeException(analyses.TotalCount, EquipmentReportArchive.MaxReports);
 
         return new EquipmentReportArchive(
             requestedEquipmentId,
-            analyses
+            analyses.Items
                 .Where(analysis => analysis.PdfAvailable)
                 .OrderByDescending(analysis => analysis.PublishedAt)
                 .Select(analysis => new ReportArchiveCandidate(
@@ -116,7 +102,7 @@ public sealed partial class ClientLabResultsConsultation(
         if (equipment is null) return null;
 
         Page<ClientAnalysis>? page = await results.ListAnalysesOfEquipmentAsync(
-            requestedEquipmentId, FirstHundred, cancellationToken);
+            requestedEquipmentId, MostRecentAnalysesOfEquipment, cancellationToken);
         if (page is null) return null;
 
         IReadOnlyList<ClientAnalysis> analyses = page.Items;
@@ -297,10 +283,4 @@ public sealed partial class ClientLabResultsConsultation(
     private static string RequiredId(string? value) => string.IsNullOrWhiteSpace(value)
         ? throw new ArgumentException("O identificador não pode ser vazio.", nameof(value))
         : value.Trim();
-
-    private static void ValidatePage(PageRequest page)
-    {
-        ArgumentNullException.ThrowIfNull(page);
-        if (page.PageSize > SpringMaximumPageSize) throw new ClientLabRequestRejectedException();
-    }
 }

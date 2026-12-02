@@ -51,7 +51,7 @@ describe('Degrau acima na área do cliente', () => {
   it('sobe da análise escolhida para a visão geral dos indicadores', () => {
     expect(backTargetFor('/cliente/equipamentos/NTcxMjg5/indicadores/TEFDVEVD')).toEqual({
       url: '/cliente/equipamentos/NTcxMjg5/indicadores',
-      label: 'Voltar para Indicadores de Saúde',
+      label: 'Voltar para Indicadores de saúde',
     });
   });
 

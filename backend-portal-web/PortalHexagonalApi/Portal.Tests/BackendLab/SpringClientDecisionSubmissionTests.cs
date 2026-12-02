@@ -33,7 +33,7 @@ public sealed class SpringClientDecisionSubmissionTests
         SpringClientDecisionSubmission submission = new(client);
 
         ClientDecisionOutcome result = await submission.SubmitAsync(
-            "42", new BackendLabClientDecisionRequest(ClientDecisionKind.Acceptance, Terms()), CancellationToken.None);
+            "42", new ForwardedClientDecisionRequest(ClientDecisionKind.Acceptance, Terms()), CancellationToken.None);
 
         Assert.Equal(ClientDecisionOutcome.Recorded, result);
         Assert.Equal("https://spring.test/api/client/quotes/42/acceptance", sentPath);
@@ -78,7 +78,7 @@ public sealed class SpringClientDecisionSubmissionTests
 
         ClientDecisionOutcome result = await submission.SubmitAsync(
             "42",
-            new BackendLabClientDecisionRequest(
+            new ForwardedClientDecisionRequest(
                 ClientDecisionKind.PurchaseOrder,
                 PurchaseOrder: new PurchaseOrderFile(name, content)),
             CancellationToken.None);
@@ -110,7 +110,7 @@ public sealed class SpringClientDecisionSubmissionTests
 
         ClientDecisionOutcome result = await submission.SubmitAsync(
             "42",
-            new BackendLabClientDecisionRequest(ClientDecisionKind.Rejection, Justification: "Motivo da recusa"),
+            new ForwardedClientDecisionRequest(ClientDecisionKind.Rejection, Justification: "Motivo da recusa"),
             CancellationToken.None);
 
         Assert.Equal(ClientDecisionOutcome.Recorded, result);
@@ -132,7 +132,7 @@ public sealed class SpringClientDecisionSubmissionTests
         SpringClientDecisionSubmission submission = new(client);
 
         ClientDecisionOutcome result = await submission.SubmitAsync(
-            "42", new BackendLabClientDecisionRequest(ClientDecisionKind.Rejection), CancellationToken.None);
+            "42", new ForwardedClientDecisionRequest(ClientDecisionKind.Rejection), CancellationToken.None);
 
         Assert.Equal(ClientDecisionOutcome.Recorded, result);
         using JsonDocument body = JsonDocument.Parse(sentBody!);
@@ -142,7 +142,7 @@ public sealed class SpringClientDecisionSubmissionTests
     [Fact]
     public async Task EnviaRecusaComJustificativaNoLimiteDeMilCaracteres()
     {
-        string justification = new('a', FieldLimits.Justification);
+        string justification = new('a', ClientDecisionLimits.Justification);
         string? sentBody = null;
         using HttpClient client = Client(new ResponseHandler(async (request, _) =>
         {
@@ -152,27 +152,12 @@ public sealed class SpringClientDecisionSubmissionTests
         SpringClientDecisionSubmission submission = new(client);
 
         ClientDecisionOutcome result = await submission.SubmitAsync(
-            "42", new BackendLabClientDecisionRequest(ClientDecisionKind.Rejection, Justification: justification),
+            "42", new ForwardedClientDecisionRequest(ClientDecisionKind.Rejection, Justification: justification),
             CancellationToken.None);
 
         Assert.Equal(ClientDecisionOutcome.Recorded, result);
         using JsonDocument body = JsonDocument.Parse(sentBody!);
         Assert.Equal(justification, body.RootElement.GetProperty("justification").GetString());
-    }
-
-    [Fact]
-    public async Task RecusaNaoEnviaJustificativaAcimaDoLimiteDeMilCaracteres()
-    {
-        using HttpClient client = Client(new ResponseHandler((_, _) =>
-            throw new InvalidOperationException("Não deve chamar o Spring.")), "token-client");
-        SpringClientDecisionSubmission submission = new(client);
-
-        await Assert.ThrowsAsync<ClientDecisionRequestRejectedException>(() => submission.SubmitAsync(
-            "42",
-            new BackendLabClientDecisionRequest(
-                ClientDecisionKind.Rejection,
-                Justification: new string('a', FieldLimits.Justification + 1)),
-            CancellationToken.None));
     }
 
     [Theory]
@@ -233,10 +218,10 @@ public sealed class SpringClientDecisionSubmissionTests
         SpringClientDecisionSubmission submission = new(client);
 
         await Assert.ThrowsAsync<ClientDecisionRequestRejectedException>(() => submission.SubmitAsync(
-            "42", new BackendLabClientDecisionRequest(ClientDecisionKind.Acceptance, terms), CancellationToken.None));
+            "42", new ForwardedClientDecisionRequest(ClientDecisionKind.Acceptance, terms), CancellationToken.None));
     }
 
-    private static BackendLabClientDecisionRequest AcceptanceRequest() =>
+    private static ForwardedClientDecisionRequest AcceptanceRequest() =>
         new(ClientDecisionKind.Acceptance, Terms());
 
     private static AcceptanceTerms Terms() => new(

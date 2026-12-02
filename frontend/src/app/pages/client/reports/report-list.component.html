@@ -1,6 +1,6 @@
 <app-page-header
   title="Relatórios"
-  subtitle="Busque entre todos os laudos publicados ou entre pelo orçamento que os gerou."
+  subtitle="Busque os relatórios publicados ou acesse-os pelo orçamento que os gerou."
 />
 
 <!-- Todas as abas ficam alcançáveis pelo Tab: o índice móvel do padrão ARIA
@@ -9,7 +9,7 @@
   data-tour="relatorios-abas"
   class="mt-4 flex gap-6 border-b border-lactec-line"
   role="tablist"
-  aria-label="Como encontrar o laudo"
+  aria-label="Como encontrar o relatório"
 >
   <button
     type="button"
@@ -24,7 +24,7 @@
     [class.text-lactec-muted]="activeTab() !== 'reports'"
     (click)="selectTab('reports')"
   >
-    Todos os Relatórios
+    Todos os relatórios
   </button>
   <button
     type="button"
@@ -39,57 +39,59 @@
     [class.text-lactec-muted]="activeTab() !== 'quotes'"
     (click)="selectTab('quotes')"
   >
-    Orçamentos com Relatório
+    Orçamentos com relatório
   </button>
 </div>
 
 @if (activeTab() === 'reports') {
   <section id="panel-reports" role="tabpanel" aria-labelledby="tab-reports" tabindex="0">
-    <h2 class="sr-only">Todos os laudos publicados</h2>
+    <h2 class="sr-only">Todos os relatórios publicados</h2>
 
-    <label
-      data-tour="relatorios-laboratorio"
-      class="mt-4 flex w-fit items-center gap-2 text-sm text-lactec-muted"
-    >
-      Laboratório
-      <span class="relative inline-flex items-center">
-        <select
-          class="h-10 appearance-none rounded-lg border border-lactec-line-control bg-lactec-paper
-                 pl-3 pr-9 text-sm text-lactec-ink hover:border-lactec-muted
-                 focus:border-lactec-primary focus:outline-none focus:ring-1 focus:ring-lactec-primary"
-          (change)="chooseLaboratory($event)"
-        >
-          <option value="" [selected]="laboratoryFilter() === null">Todos</option>
-          @for (laboratory of laboratories(); track laboratory) {
-            <option [value]="laboratory" [selected]="laboratory === laboratoryFilter()">
-              {{ laboratory }}
-            </option>
-          }
-        </select>
-        <svg
-          class="pointer-events-none absolute right-3 h-4 w-4 text-lactec-ink"
-          width="16"
-          height="16"
-          viewBox="0 0 20 20"
-          fill="currentColor"
-          aria-hidden="true"
-        >
-          <path
-            fill-rule="evenodd"
-            d="M5.23 7.21a.75.75 0 0 1 1.06.02L10 11.06l3.71-3.83a.75.75 0 1 1 1.08 1.04l-4.25 4.39a.75.75 0 0 1-1.08 0L5.21 8.27a.75.75 0 0 1 .02-1.06Z"
-            clip-rule="evenodd"
-          />
-        </svg>
-      </span>
-    </label>
+    <div class="mt-4 grid gap-4 md:grid-cols-3">
+      <app-search-field
+        data-tour="relatorios-busca"
+        class="md:col-span-2"
+        placeholder="Buscar por relatório, solicitação ou orçamento"
+        label="Buscar por relatório, solicitação ou orçamento"
+        [(termo)]="reportSearch"
+      />
 
-    <app-search-field
-      data-tour="relatorios-busca"
-      class="mt-4"
-      placeholder="Buscar por relatório, solicitação ou orçamento"
-      label="Buscar por relatório, solicitação ou orçamento"
-      [(termo)]="reportSearch"
-    />
+      <label
+        data-tour="relatorios-laboratorio"
+        class="flex items-center gap-2 text-sm text-lactec-muted"
+      >
+        Laboratório
+        <span class="relative flex flex-1 items-center">
+          <select
+            class="h-12 w-full appearance-none rounded-lg border border-lactec-line-control bg-lactec-paper
+                   pl-3 pr-9 text-sm text-lactec-ink hover:border-lactec-muted
+                   focus:border-lactec-primary focus:outline-none focus:ring-1 focus:ring-lactec-primary"
+            (change)="chooseLaboratory($event)"
+          >
+            <option value="" [selected]="laboratoryFilter() === null">Todos</option>
+            @for (laboratory of laboratories(); track laboratory) {
+              <option [value]="laboratory" [selected]="laboratory === laboratoryFilter()">
+                {{ laboratory }}
+              </option>
+            }
+          </select>
+          <svg
+            class="pointer-events-none absolute right-3 h-4 w-4 text-lactec-ink"
+            width="16"
+            height="16"
+            viewBox="0 0 20 20"
+            fill="currentColor"
+            aria-hidden="true"
+          >
+            <path
+              fill-rule="evenodd"
+              d="M5.23 7.21a.75.75 0 0 1 1.06.02L10 11.06l3.71-3.83a.75.75 0 1 1 1.08 1.04l-4.25 4.39a.75.75 0 0 1-1.08 0L5.21 8.27a.75.75 0 0 1 .02-1.06Z"
+              clip-rule="evenodd"
+            />
+          </svg>
+        </span>
+      </label>
+    </div>
 
     @if (reportsFailed()) {
       <app-empty-state
@@ -103,7 +105,7 @@
       <app-report-table
         data-tour="relatorios-tabela"
         class="mt-4"
-        caption="Laudos publicados, com solicitação, amostra, laboratório, situação e data de publicação."
+        caption="Relatórios publicados, com solicitação, amostra, laboratório, situação e data de publicação."
         [emptyDescription]="reportEmptyDescription()"
         [reports]="visibleReports()"
         [total]="reportTotal()"
@@ -118,7 +120,7 @@
 
     <app-search-field
       data-tour="relatorios-orcamentos-busca"
-      class="mt-4"
+      class="mt-4 md:w-2/3"
       placeholder="Buscar por ID da proposta, nome ou empresa"
       label="Buscar por ID da proposta, nome ou empresa"
       [(termo)]="quoteSearch"
@@ -170,15 +172,15 @@
                   <span class="font-semibold wrap-break-word hyphens-auto text-lactec-ink">{{ quote.company }}</span>
                 </div>
                 <div class="flex min-w-0 flex-col gap-1">
-                  <span class="text-xs/[inherit] text-lactec-muted">Nome da Proposta</span>
+                  <span class="text-xs/[inherit] text-lactec-muted">Nome da proposta</span>
                   <span class="font-semibold wrap-break-word hyphens-auto text-lactec-ink">{{ quote.proposalName }}</span>
                 </div>
                 <div class="flex min-w-0 flex-col gap-1">
-                  <span class="text-xs/[inherit] text-lactec-muted">Contato Externo</span>
+                  <span class="text-xs/[inherit] text-lactec-muted">Contato externo</span>
                   <span class="font-semibold wrap-break-word hyphens-auto text-lactec-ink">{{ quote.externalContact }}</span>
                 </div>
                 <div class="flex min-w-0 flex-col gap-1">
-                  <span class="text-xs/[inherit] text-lactec-muted">Data de Criação</span>
+                  <span class="text-xs/[inherit] text-lactec-muted">Data de criação</span>
                   <span class="font-semibold wrap-break-word hyphens-auto text-lactec-ink">{{ quote.createdAt }}</span>
                 </div>
               </div>
@@ -192,7 +194,7 @@
                   [routerLink]="['/cliente/relatorios', quote.id]"
                   [attr.aria-label]="'Ver relatórios do orçamento ' + quote.code"
                 >
-                  Ver Relatórios
+                  Ver relatórios
                   <mat-icon class="icone-16" aria-hidden="true">arrow_forward</mat-icon>
                 </a>
               </div>
@@ -205,7 +207,7 @@
         class="mt-4"
         icon="search_off"
         title="Nenhum orçamento com relatório publicado"
-        descricao="Quando um laudo for publicado, o orçamento dele aparece aqui."
+        descricao="Quando um relatório for publicado, o orçamento dele aparece aqui."
       />
     }
 

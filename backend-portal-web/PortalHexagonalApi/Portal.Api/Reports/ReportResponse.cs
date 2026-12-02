@@ -50,7 +50,7 @@ public sealed record ReportResponse
             Identification = report.Code,
             RequestNumber = report.Protocol,
             SampleName = report.Sample,
-            Status = "Publicado",
+            Status = ReportSituationText.Of(ReportSituation.Published),
             PublicationDate = PublishedReportResponse.PublicationDateOf(report)
                 .ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
             HasSignedDocument = false,
@@ -71,7 +71,7 @@ public sealed record ReportResponse
         QuoteCode = report.QuoteCode,
         SampleId = report.SampleId,
         Client = report.Client,
-        Status = report.Status,
+        Status = ReportSituationText.Of(report.Situation),
         ScheduledDate = DateOf(report.ScheduledDate),
         IssueDate = DateOf(report.IssueDate),
         PublicationDate = DateOf(report.PublicationDate),

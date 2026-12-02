@@ -25,6 +25,8 @@ public sealed class ClientDecisionRecording : IForRecordingClientDecisions
         if (request is not LactecClientDecisionRequest lactecRequest)
             throw new ArgumentException("A gravação Lactec exige um pedido com autor autenticado.", nameof(request));
 
+        ClientDecisionAdmission.EnsureFieldsWithinTheRules(request);
+
         QuoteWithLaboratoryStage? found = await _quotes.GetQuoteByIdAsync(quoteId, cancellationToken);
 
         if (found is null) return new ClientDecisionResult(ClientDecisionOutcome.QuoteNotFound);
