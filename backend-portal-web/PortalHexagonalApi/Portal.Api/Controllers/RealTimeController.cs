@@ -32,12 +32,13 @@ public sealed class RealTimeController : ControllerBase
 
     [HttpGet]
     [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
     public async Task<IActionResult> Connect(CancellationToken cancellationToken)
     {
-        if (_portalOptions.DataSource == PortalOptions.BackendLabSource)
-            return await ConnectWithoutPublisherAsync(cancellationToken);
+        // No Backend Lab, a situação vem da consulta e não há eventos de atualização.
+        if (_portalOptions.DataSource == PortalOptions.BackendLabSource) return NoContent();
 
         string? userKey = RealTimeUser.KeyOf(User);
 
@@ -62,52 +63,6 @@ public sealed class RealTimeController : ControllerBase
         }
 
         return new EmptyResult();
-    }
-
-    /// <summary>
-    /// Com o Spring a sessao nao e identificada por esta API e nada publica no canal: a
-    /// situacao dos equipamentos e calculada na consulta. A tela ainda abre a conexao quando a
-    /// lista traz situacao, e responder 401 a ela encerraria a sessao do cliente. A conexao
-    /// fica aberta so com o ping, ate a duracao maxima ou ate o cliente sair.
-    /// </summary>
-    private async Task<IActionResult> ConnectWithoutPublisherAsync(CancellationToken cancellationToken)
-    {
-        if (!SpringBearerCredential.IsValid(Request.Headers.Authorization.ToString()))
-        {
-            Response.Headers.WWWAuthenticate = "Bearer";
-            return this.ReportAuthenticationRequired();
-        }
-
-        Response.Headers["X-Accel-Buffering"] = "no";
-
-        await TypedResults
-            .ServerSentEvents(PingsOnly(cancellationToken))
-            .ExecuteAsync(HttpContext);
-
-        return new EmptyResult();
-    }
-
-    private async IAsyncEnumerable<SseItem<string>> PingsOnly(
-        [EnumeratorCancellation] CancellationToken cancellationToken)
-    {
-        using CancellationTokenSource duration = new(TimeSpan.FromMinutes(_options.MaxDurationMinutes));
-        using CancellationTokenSource closing = CancellationTokenSource
-            .CreateLinkedTokenSource(cancellationToken, duration.Token);
-        TimeSpan pingInterval = TimeSpan.FromSeconds(_options.PingIntervalSeconds);
-
-        while (true)
-        {
-            yield return new SseItem<string>(string.Empty, PingEvent);
-
-            try
-            {
-                await Task.Delay(pingInterval, closing.Token);
-            }
-            catch (OperationCanceledException)
-            {
-                yield break;
-            }
-        }
     }
 
     private async IAsyncEnumerable<SseItem<string>> EventsOf(

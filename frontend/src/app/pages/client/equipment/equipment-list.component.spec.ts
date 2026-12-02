@@ -2,6 +2,7 @@ import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { fakeAsync, TestBed, tick } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
+import { JwtHelperService } from '@auth0/angular-jwt';
 
 import {
   PAGE_SIZE_WITHOUT_SCROLL_AREA,
@@ -119,6 +120,12 @@ function clicarEmProximo(fixture: ReturnType<typeof montarListagem>): void {
 }
 
 describe('EquipmentListComponent', () => {
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: JwtHelperService, useFactory: () => new JwtHelperService() }],
+    });
+  });
+
   it('distingue integração pendente de lista vazia e de uma falha temporária', fakeAsync(() => {
     TestBed.configureTestingModule({
       providers: [provideRouter([]), provideHttpClient(withInterceptors([contagens.interceptor])), provideHttpClientTesting()],

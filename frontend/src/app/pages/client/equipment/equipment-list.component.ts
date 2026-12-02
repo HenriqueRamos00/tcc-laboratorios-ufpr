@@ -63,6 +63,7 @@ import {
   EquipmentStatusUnavailable,
   STATUS_BATCH_LIMIT,
 } from '@/app/services/equipments.service';
+import { LoginService } from '@/app/services/login.service';
 
 import { registerPageTour } from '@/app/services/tour.service';
 import { equipmentListTour } from './equipment-list.tour';
@@ -109,6 +110,7 @@ const COLUMNS: readonly DataTableColumn<Equipment>[] = [
 })
 export class EquipmentListComponent {
   private readonly equipments = inject(EquipmentsService);
+  private readonly login = inject(LoginService);
   private readonly destroyRef = inject(DestroyRef);
 
   private readonly reloads = new Subject<boolean>();
@@ -339,7 +341,7 @@ export class EquipmentListComponent {
   }
 
   private watch(): void {
-    if (this.events || this.refreshUnavailable()) return;
+    if (this.events || this.refreshUnavailable() || !this.login.isLactecSession()) return;
 
     this.events = this.equipments
       .statusEvents()

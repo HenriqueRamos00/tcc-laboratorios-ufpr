@@ -127,37 +127,34 @@ public sealed class SpringEquipmentStatusContractTests
     }
 
     [Fact]
-    public async Task WithoutTheClientSessionRefreshingAndTheChannelAskToSignInAgain()
+    public async Task RefreshWithoutTheClientSessionAsksToSignInAgain()
     {
         using Origin origin = new();
         using SpringPortal portal = new(origin);
         using HttpClient client = portal.CreateClient();
 
         using HttpResponseMessage all = await client.PostAsync("/api/equipments/status/sync", null);
-        using HttpResponseMessage events = await client.GetAsync("/api/events");
 
         Assert.Equal(HttpStatusCode.Unauthorized, all.StatusCode);
         Assert.Equal("Bearer", all.Headers.WwwAuthenticate.Single().Scheme);
-        Assert.Equal(HttpStatusCode.Unauthorized, events.StatusCode);
         Assert.Empty(origin.Requests);
     }
 
-    [Fact]
-    public async Task TheEventsChannelOpensWithPingsOnlyInsteadOfRefusingTheSession()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TheEventsEndpointReturnsNoContentWithoutOpeningAStream(bool sendBearer)
     {
         using Origin origin = new();
         using SpringPortal portal = new(origin);
-        using HttpClient client = SignedIn(portal);
+        using HttpClient client = sendBearer ? SignedIn(portal) : portal.CreateClient();
         using CancellationTokenSource limit = new(TimeSpan.FromSeconds(20));
 
         using HttpResponseMessage response = await client.GetAsync(
             "/api/events", HttpCompletionOption.ResponseHeadersRead, limit.Token);
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal("text/event-stream", response.Content.Headers.ContentType?.MediaType);
-
-        using StreamReader reader = new(await response.Content.ReadAsStreamAsync(limit.Token));
-        Assert.Equal("event: ping", await reader.ReadLineAsync(limit.Token));
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        Assert.Empty(await response.Content.ReadAsStringAsync(limit.Token));
         Assert.Empty(origin.Requests);
     }
 

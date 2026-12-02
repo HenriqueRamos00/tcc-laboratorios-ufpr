@@ -11,6 +11,7 @@ import {
 } from '@angular/common/http/testing';
 import { type ComponentFixture, fakeAsync, TestBed, tick } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
+import { JwtHelperService } from '@auth0/angular-jwt';
 
 import {
   PAGE_SIZE_WITHOUT_SCROLL_AREA,
@@ -18,6 +19,7 @@ import {
 } from '@shared/components/data-table/data-table.spec-util';
 
 import { API_URL } from '@/app/environment/env';
+import { clientToken } from '@/app/model/client-session.spec-util';
 import {
   EQUIPMENT_STATUS_LABEL,
   type Equipment,
@@ -26,6 +28,7 @@ import {
   type EquipmentStatus,
   type EquipmentSyncState,
 } from '@/app/model/equipment';
+import { LS_TOKEN } from '@/app/services/login.service';
 import { RECONNECTION_WAIT_MS } from '@/app/services/server-events';
 
 import {
@@ -138,15 +141,30 @@ class Canal {
   }
 }
 
-function montar(rows: Equipment[] = LIST, total = rows.length): Tela {
+function montar(
+  rows: Equipment[] = LIST,
+  total = rows.length,
+  source: 'lactec' | 'backend-lab' = 'lactec',
+): Tela {
   TestBed.configureTestingModule({
-    providers: [provideRouter([]), provideHttpClient(withInterceptors([contagens.interceptor])), provideHttpClientTesting()],
+    providers: [
+      provideRouter([]),
+      provideHttpClient(withInterceptors([contagens.interceptor])),
+      provideHttpClientTesting(),
+      { provide: JwtHelperService, useFactory: () => new JwtHelperService() },
+    ],
   });
 
   montadas = rows;
   totalMontado = total;
 
   const fixture = TestBed.createComponent(EquipmentListComponent);
+  const previousToken = localStorage.getItem(LS_TOKEN);
+  localStorage.setItem(LS_TOKEN, clientToken(source));
+  fixture.componentRef.onDestroy(() => {
+    if (previousToken === null) localStorage.removeItem(LS_TOKEN);
+    else localStorage.setItem(LS_TOKEN, previousToken);
+  });
   renderMeasuredTable(fixture);
   TestBed.inject(HttpTestingController)
     .expectOne(FIRST_PAGE)
@@ -903,6 +921,27 @@ describe('EquipmentListComponent: botão Atualizar do título', () => {
     expect(botaoDoTitulo(fixture)?.querySelector('mat-icon')?.classList).not.toContain('animate-spin');
     expect(situacoes(fixture)).toEqual(['Normal']);
     expect(contagens.searches.length).toBe(contagensAntes + 1);
+    http.verify();
+    fixture.destroy();
+  }));
+
+  it('no Backend Lab, atualiza a situação pela lista sem assinar o canal', fakeAsync(() => {
+    const fixture = montar([equipamento('QQ', '571289', NAO_CONFORME)], 1, 'backend-lab');
+    const http = TestBed.inject(HttpTestingController);
+
+    http.expectNone(EVENTS_URL);
+    expect(situacoes(fixture)).toEqual(['Não conforme']);
+
+    botaoDoTitulo(fixture)?.click();
+    pedidoGeral(http).flush(PARADO, { status: 202, statusText: 'Accepted' });
+    http.expectOne(FIRST_PAGE)
+      .flush([equipamento('QQ', '571289', NORMAL)], { headers: { 'X-Total-Count': '1' } });
+    tick(STATUS_COUNT_REFRESH_MS);
+    fixture.detectChanges();
+
+    expect(situacoes(fixture)).toEqual(['Normal']);
+    expect(botaoDoTitulo(fixture)?.disabled).toBeFalse();
+    http.expectNone(EVENTS_URL);
     http.verify();
     fixture.destroy();
   }));
