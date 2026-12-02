@@ -19,11 +19,22 @@ public final class ClienteResultadoDtos {
             String scheduledAt, OffsetDateTime validatedAt, OffsetDateTime publishedAt,
             String technicalClassification, String conclusion, boolean pdfAvailable) { }
 
+    /** Classificação técnica da publicação mais recente de um tipo de análise. */
+    public record SecaoSituacao(String classification, String reportId, OffsetDateTime publishedAt) { }
+
+    /**
+     * Situação do equipamento calculada na consulta, a partir das classificações publicadas.
+     * {@code overall} usa o mesmo vocabulário do portal: normal, alerta, nao-conforme,
+     * sem-classificacao e sem-laudo.
+     */
+    public record SituacaoEquipamento(String overall, SecaoSituacao chromatography,
+            SecaoSituacao physicalChemical, OffsetDateTime lastPublishedAt) { }
+
     public record EquipamentoCliente(String id, EmpresaRef company, String serialNumber,
             String tag, String type, String substation, BigDecimal primaryVoltageKv,
             String manufacturer, Integer manufactureYear, BigDecimal powerMva,
             String oilType, BigDecimal oilVolumeLiters, long publishedAnalysisCount,
-            AnalisePublicadaRef latestPublishedAnalysis) { }
+            AnalisePublicadaRef latestPublishedAnalysis, SituacaoEquipamento status) { }
 
     public record Resultado(String kind, String value, String text) { }
     public record Medicao(String code, String name, String unit, String method,

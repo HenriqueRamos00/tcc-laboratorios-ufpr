@@ -1,6 +1,7 @@
 using System.Globalization;
 
 using Portal.Application.LabResults;
+using Portal.Application.ReportProjection;
 
 namespace Portal.Api.LabResults;
 
@@ -8,7 +9,11 @@ internal static class ClientEquipmentResponseMapper
 {
     private static readonly TimeZoneInfo PortalTimeZone = TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo");
 
-    public static EquipmentResponse Listing(ClientEquipment equipment)
+    /// <param name="consultedAt">
+    /// Momento da consulta. A situacao do cliente e calculada pela fonte a cada leitura, entao
+    /// ela esta em dia exatamente com este instante.
+    /// </param>
+    public static EquipmentResponse Listing(ClientEquipment equipment, DateTime consultedAt)
     {
         string? reportCode = equipment.LatestPublishedAnalysis?.ReportCode;
 
@@ -24,9 +29,34 @@ internal static class ClientEquipmentResponseMapper
             Identification = reportCode,
             ReportCount = equipment.PublishedAnalysisCount,
             MostRecentReportDate = PublicationDate(equipment.LatestPublishedAnalysis?.PublishedAt),
-            NameplateKnown = HasRegistrationData(equipment)
+            NameplateKnown = HasRegistrationData(equipment),
+            Status = Status(equipment, consultedAt)
         };
     }
+
+    public static EquipmentStatusResponse? Status(ClientEquipment equipment, DateTime consultedAt)
+    {
+        ClientEquipmentStatus? status = equipment.Status;
+
+        return status is null
+            ? null
+            : EquipmentStatusResponse.Of(
+                status.Overall,
+                Section(status.Chromatography),
+                Section(status.PhysicalChemical),
+                LocalDateTime(status.LastPublishedAt),
+                LocalDateTime(equipment.LatestPublishedAnalysis?.PublishedAt),
+                equipment.Id,
+                consultedAt);
+    }
+
+    private static SectionStatus? Section(ClientSectionStatus? section) => section is null
+        ? null
+        : new SectionStatus(section.Conformity, null);
+
+    private static DateTime? LocalDateTime(DateTimeOffset? moment) => moment is null
+        ? null
+        : TimeZoneInfo.ConvertTime(moment.Value, PortalTimeZone).DateTime;
 
     public static EquipmentDetailResponse Detail(ClientEquipment equipment)
     {
@@ -60,9 +90,8 @@ internal static class ClientEquipmentResponseMapper
     private static string DisplayTag(ClientEquipment equipment, string? reportCode) =>
         equipment.Tag ?? equipment.SerialNumber ?? reportCode ?? string.Empty;
 
-    private static string? PublicationDate(DateTimeOffset? publishedAt) => publishedAt is null
-        ? null
-        : WireDate.From(TimeZoneInfo.ConvertTime(publishedAt.Value, PortalTimeZone).DateTime);
+    private static string? PublicationDate(DateTimeOffset? publishedAt) =>
+        LocalDateTime(publishedAt) is DateTime local ? WireDate.From(local) : null;
 
     private static string? QuantityWithUnit(decimal? value, string unit) => value is null
         ? null

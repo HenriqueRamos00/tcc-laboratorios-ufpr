@@ -586,6 +586,19 @@ class FluxoClienteTests {
 
     private Long criarRelatorioPublicado(Orcamento orcamento, String codigoAmostra,
             String tipoEnsaio, Equipamento equipamento, List<MedicaoEnsaio> medicoes) throws Exception {
+        return criarRelatorioPublicado(orcamento, codigoAmostra, tipoEnsaio, equipamento, medicoes,
+                "chromatography", "alerta");
+    }
+
+    private Long criarRelatorioPublicado(Orcamento orcamento, String codigoAmostra,
+            Equipamento equipamento, String tipoAnalise, String classificacao) throws Exception {
+        return criarRelatorioPublicado(orcamento, codigoAmostra, "Ensaio " + tipoAnalise, equipamento,
+                List.of(), tipoAnalise, classificacao);
+    }
+
+    private Long criarRelatorioPublicado(Orcamento orcamento, String codigoAmostra,
+            String tipoEnsaio, Equipamento equipamento, List<MedicaoEnsaio> medicoes,
+            String tipoAnalise, String classificacao) throws Exception {
         Amostra amostra = new Amostra();
         amostra.setCodigo(codigoAmostra);
         amostra.setDescricao("Amostra " + codigoAmostra);
@@ -599,12 +612,12 @@ class FluxoClienteTests {
         ensaio.setOrcamento(orcamento);
         ensaio.setResponsavel(tecnico);
         ensaio.setTipo(tipoEnsaio);
-        ensaio.setTipoAnalise("chromatography");
+        ensaio.setTipoAnalise(tipoAnalise);
         ensaio.setMetodo("Método registrado");
         ensaio.setNorma("Norma registrada");
         ensaio.setDataAgendada(LocalDate.of(2026, 11, 7));
         ensaio.setStatus(StatusEnsaio.DRAFTING_REPORT);
-        ensaio.setClassificacaoAnalise("alerta");
+        ensaio.setClassificacaoAnalise(classificacao);
         ensaio.setTextoLaudo("Conclusão técnica do snapshot");
         for (MedicaoEnsaio medicao : medicoes) {
             medicao.setExecucao(ensaio);
@@ -848,6 +861,90 @@ class FluxoClienteTests {
         mockMvc.perform(get("/api/client/equipments")
                         .param("pageSize", "101").header("Authorization", tokenClienteA))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void situacaoUsaClassificacaoMaisRecenteDeCadaTipoEFiltraEContaAntesDaPaginacao() throws Exception {
+        Equipamento critico = equipamentos.saveAndFlush(equipamento(empresaA, "SERIAL-CRITICO", "TAG-CRITICO"));
+        Equipamento normal = equipamentos.saveAndFlush(equipamento(empresaA, "SERIAL-NORMAL", "TAG-NORMAL"));
+        Equipamento semClassificacao = equipamentos.saveAndFlush(equipamento(
+                empresaA, "SERIAL-SEM-CLASSE", "TAG-SEM-CLASSE"));
+        Equipamento semLaudo = equipamentos.saveAndFlush(equipamento(empresaA, "SERIAL-SEM-LAUDO", "TAG-SEM-LAUDO"));
+        Equipamento outraEmpresa = equipamentos.saveAndFlush(equipamento(empresaB, "SERIAL-OUTRA", "TAG-OUTRA"));
+
+        criarRelatorioPublicado(orcamentoA, "AMOSTRA-CRITICO-1", critico, "chromatography", "alerta");
+        Long cromatografiaRecente = criarRelatorioPublicado(
+                orcamentoA, "AMOSTRA-CRITICO-2", critico, "chromatography", "normal");
+        Long fisicoQuimico = criarRelatorioPublicado(
+                orcamentoA, "AMOSTRA-CRITICO-3", critico, "physical-chemical", "nao-conforme");
+        criarRelatorioPublicado(orcamentoA, "AMOSTRA-NORMAL-1", normal, "chromatography", "nao-conforme");
+        criarRelatorioPublicado(orcamentoA, "AMOSTRA-NORMAL-2", normal, "chromatography", "normal");
+        criarRelatorioPublicado(orcamentoA, "AMOSTRA-SEM-CLASSE", semClassificacao, "physical-chemical", null);
+        criarRelatorioPublicado(orcamentoB, "AMOSTRA-OUTRA", outraEmpresa, "chromatography", "nao-conforme");
+        entityManager.clear();
+
+        mockMvc.perform(get("/api/client/equipments/{id}", critico.getId())
+                        .header("Authorization", tokenClienteA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status.overall").value("nao-conforme"))
+                .andExpect(jsonPath("$.status.chromatography.classification").value("normal"))
+                .andExpect(jsonPath("$.status.chromatography.reportId").value(cromatografiaRecente.toString()))
+                .andExpect(jsonPath("$.status.physicalChemical.classification").value("nao-conforme"))
+                .andExpect(jsonPath("$.status.physicalChemical.reportId").value(fisicoQuimico.toString()))
+                .andExpect(jsonPath("$.status.lastPublishedAt").isNotEmpty());
+
+        mockMvc.perform(get("/api/client/equipments").header("Authorization", tokenClienteA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalItems").value(4))
+                .andExpect(jsonPath("$.items[0].status.overall").value("nao-conforme"))
+                .andExpect(jsonPath("$.items[1].status.overall").value("normal"))
+                .andExpect(jsonPath("$.items[1].status.physicalChemical").value(nullValue()))
+                .andExpect(jsonPath("$.items[2].status.overall").value("sem-classificacao"))
+                .andExpect(jsonPath("$.items[2].status.physicalChemical.classification").value(nullValue()))
+                .andExpect(jsonPath("$.items[3].status.overall").value("sem-laudo"))
+                .andExpect(jsonPath("$.items[3].status.chromatography").value(nullValue()))
+                .andExpect(jsonPath("$.items[3].status.lastPublishedAt").value(nullValue()));
+
+        mockMvc.perform(get("/api/client/equipments").param("status", "sem-laudo")
+                        .param("page", "1").param("pageSize", "1")
+                        .header("Authorization", tokenClienteA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalItems").value(1))
+                .andExpect(jsonPath("$.items[0].id").value(semLaudo.getId().toString()));
+        mockMvc.perform(get("/api/client/equipments").param("status", "nao-conforme")
+                        .param("page", "2").param("pageSize", "1")
+                        .header("Authorization", tokenClienteA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalItems").value(1))
+                .andExpect(jsonPath("$.items.length()").value(0));
+        mockMvc.perform(get("/api/client/equipments").param("status", "normal")
+                        .param("search", "tag-normal")
+                        .header("Authorization", tokenClienteA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalItems").value(1))
+                .andExpect(jsonPath("$.items[0].id").value(normal.getId().toString()));
+        mockMvc.perform(get("/api/client/equipments").param("status", "desconhecida")
+                        .header("Authorization", tokenClienteA))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(get("/api/client/equipments/status-counts").header("Authorization", tokenClienteA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$['nao-conforme']").value(1))
+                .andExpect(jsonPath("$.alerta").value(0))
+                .andExpect(jsonPath("$.normal").value(1))
+                .andExpect(jsonPath("$['sem-laudo']").value(1))
+                .andExpect(jsonPath("$['sem-classificacao']").value(1));
+        mockMvc.perform(get("/api/client/equipments/status-counts").param("search", "serial-sem")
+                        .header("Authorization", tokenClienteA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$['nao-conforme']").value(0))
+                .andExpect(jsonPath("$['sem-laudo']").value(1))
+                .andExpect(jsonPath("$['sem-classificacao']").value(1));
+        mockMvc.perform(get("/api/client/equipments/status-counts")
+                        .param("companyId", empresaB.getId().toString())
+                        .header("Authorization", tokenClienteA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$['nao-conforme']").value(0));
     }
 
     @Test

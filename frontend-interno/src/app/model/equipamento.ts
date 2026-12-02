@@ -32,6 +32,8 @@ export const EQUIPAMENTO_TIPOS: { value: EquipamentoTipo; label: string }[] = [
 
 export const EQUIPAMENTO_RISCOS: { value: EquipamentoRisco; label: string }[] = [
   { value: 'SAUDAVEL', label: 'Saudável' },
-  { value: 'ATENCAO', label: 'Atenção' },
+  // Mesmo rótulo que o portal do cliente usa para a classificação "alerta". O código
+  // continua ATENCAO porque é o valor gravado no banco (e na restrição CHECK da coluna).
+  { value: 'ATENCAO', label: 'Alerta' },
   { value: 'CRITICO', label: 'Crítico' },
 ];

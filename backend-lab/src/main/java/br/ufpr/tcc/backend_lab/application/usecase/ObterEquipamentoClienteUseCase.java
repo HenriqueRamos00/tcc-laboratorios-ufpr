@@ -1,11 +1,16 @@
 package br.ufpr.tcc.backend_lab.application.usecase;
 
 import br.ufpr.tcc.backend_lab.application.dto.RelatorioSnapshot;
-import br.ufpr.tcc.backend_lab.application.dto.response.ClienteResultadoDtos;
+import br.ufpr.tcc.backend_lab.application.dto.response.ClienteResultadoDtos.AnalisePublicadaRef;
+import br.ufpr.tcc.backend_lab.application.dto.response.ClienteResultadoDtos.EmpresaRef;
+import br.ufpr.tcc.backend_lab.application.dto.response.ClienteResultadoDtos.EquipamentoCliente;
+import br.ufpr.tcc.backend_lab.application.dto.response.ClienteResultadoDtos.EquipamentoRef;
+import br.ufpr.tcc.backend_lab.application.dto.response.ClienteResultadoDtos.SituacaoEquipamento;
 import br.ufpr.tcc.backend_lab.application.service.AcessoClienteAtual;
 import br.ufpr.tcc.backend_lab.application.service.AcessoHistoricoEquipamentoCliente;
 import br.ufpr.tcc.backend_lab.application.service.MontadorSnapshotRelatorio;
 import br.ufpr.tcc.backend_lab.application.service.ProjecaoResultadoCliente;
+import br.ufpr.tcc.backend_lab.application.service.SituacaoEquipamentoCliente;
 import br.ufpr.tcc.backend_lab.domain.exception.EquipamentoNaoEncontradoException;
 import br.ufpr.tcc.backend_lab.domain.model.entity.Equipamento;
 import br.ufpr.tcc.backend_lab.domain.model.enums.StatusValidacaoRelatorio;
@@ -21,20 +26,22 @@ public class ObterEquipamentoClienteUseCase {
     private final RelatorioTecnicoRepository relatorios;
     private final MontadorSnapshotRelatorio snapshots;
     private final ProjecaoResultadoCliente projecao;
+    private final SituacaoEquipamentoCliente situacoes;
 
     public ObterEquipamentoClienteUseCase(AcessoClienteAtual acessoCliente,
             AcessoHistoricoEquipamentoCliente acessoHistorico,
             RelatorioTecnicoRepository relatorios, MontadorSnapshotRelatorio snapshots,
-            ProjecaoResultadoCliente projecao) {
+            ProjecaoResultadoCliente projecao, SituacaoEquipamentoCliente situacoes) {
         this.acessoCliente = acessoCliente;
         this.acessoHistorico = acessoHistorico;
         this.relatorios = relatorios;
         this.snapshots = snapshots;
         this.projecao = projecao;
+        this.situacoes = situacoes;
     }
 
     @Transactional(readOnly = true)
-    public ClienteResultadoDtos.EquipamentoCliente executar(Long usuarioId, String equipamentoIdTexto) {
+    public EquipamentoCliente executar(Long usuarioId, String equipamentoIdTexto) {
         long equipamentoId = idEquipamento(equipamentoIdTexto);
         var cliente = acessoCliente.execute(usuarioId);
         List<Long> empresasAutorizadas = acessoCliente.idsEmpresasAtivas(cliente);
@@ -48,7 +55,7 @@ public class ObterEquipamentoClienteUseCase {
                     .findFirst()
                     .map(relatorio -> projecao.referencia(relatorio, snapshots.conteudo(relatorio)))
                     .orElse(null);
-            return equipamento(equipamento, contagem, recente);
+            return equipamento(equipamento, contagem, recente, situacao(equipamentoId, empresasAutorizadas));
         }
 
         var relatorio = relatorios.buscarPublicacaoMaisRecentePorEquipamento(
@@ -61,14 +68,20 @@ public class ObterEquipamentoClienteUseCase {
                 ? null : snapshot.test().analyzedEquipment();
         var empresaSnapshot = projecao.empresa(snapshot.company());
         var referenciaEquipamento = equipamentoSnapshot == null
-                ? new ClienteResultadoDtos.EquipamentoRef(Long.toString(equipamentoId), null, null, null)
+                ? new EquipamentoRef(Long.toString(equipamentoId), null, null, null)
                 : projecao.equipamento(equipamentoSnapshot);
         long contagem = contar(equipamentoId, empresasAutorizadas);
         var recente = projecao.referencia(relatorio, snapshot);
-        return new ClienteResultadoDtos.EquipamentoCliente(
+        return new EquipamentoCliente(
                 referenciaEquipamento.id(), empresaSnapshot, referenciaEquipamento.serialNumber(),
                 referenciaEquipamento.tag(), referenciaEquipamento.type(), null, null,
-                null, null, null, null, null, contagem, recente);
+                null, null, null, null, null, contagem, recente,
+                situacao(equipamentoId, empresasAutorizadas));
+    }
+
+    private SituacaoEquipamento situacao(long equipamentoId,
+            List<Long> empresasAutorizadas) {
+        return situacoes.calcular(List.of(equipamentoId), empresasAutorizadas).get(equipamentoId);
     }
 
     private long contar(long equipamentoId, List<Long> empresasAutorizadas) {
@@ -81,17 +94,18 @@ public class ObterEquipamentoClienteUseCase {
                 .sum();
     }
 
-    private static ClienteResultadoDtos.EquipamentoCliente equipamento(Equipamento equipamento,
-            long contagem, ClienteResultadoDtos.AnalisePublicadaRef recente) {
+    private static EquipamentoCliente equipamento(Equipamento equipamento,
+            long contagem, AnalisePublicadaRef recente,
+            SituacaoEquipamento situacao) {
         var empresa = equipamento.getEmpresa();
-        return new ClienteResultadoDtos.EquipamentoCliente(
+        return new EquipamentoCliente(
                 equipamento.getId().toString(),
-                new ClienteResultadoDtos.EmpresaRef(empresa.getId().toString(), empresa.getLegalName()),
+                new EmpresaRef(empresa.getId().toString(), empresa.getLegalName()),
                 equipamento.getNumeroSerie(), equipamento.getTag(), equipamento.getTipo().name(),
                 equipamento.getSubestacao(), equipamento.getTensaoPrimaria(),
                 equipamento.getFabricante(), equipamento.getAnoFabricacao(),
                 equipamento.getPotenciaMva(), equipamento.getTipoOleo(),
-                equipamento.getVolumeOleoLitros(), contagem, recente);
+                equipamento.getVolumeOleoLitros(), contagem, recente, situacao);
     }
 
     private static long idEquipamento(String id) {

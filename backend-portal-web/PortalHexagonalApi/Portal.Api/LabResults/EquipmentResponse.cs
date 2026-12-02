@@ -106,22 +106,42 @@ public sealed record EquipmentStatusResponse
     {
         ArgumentNullException.ThrowIfNull(status);
 
-        return new EquipmentStatusResponse
-        {
-            Overall = OverallStatusText.Of(status.Overall),
-            Chromatography = SectionStatusResponse.From(status.Chromatography),
-            PhysicalChemical = SectionStatusResponse.From(status.PhysicalChemical),
-            LastReportDate = status.LastReportDate is DateTime last ? WireDate.From(last) : null,
-            UpdatedAt = DateTime.SpecifyKind(status.UpdatedAt, DateTimeKind.Utc),
-            SortKey = SortKeyOf(status)
-        };
+        return Of(
+            status.Overall,
+            status.Chromatography,
+            status.PhysicalChemical,
+            status.LastReportDate,
+            status.Equipment.MostRecentReportDate,
+            status.Equipment.EquipmentKey,
+            status.UpdatedAt);
     }
 
-    private static string SortKeyOf(EquipmentStatus status)
+    /// <summary>
+    /// O mesmo corpo para a situacao projetada dos laudos lidos e para a situacao que a fonte
+    /// do cliente calcula na consulta. As datas chegam no calendario do portal.
+    /// </summary>
+    public static EquipmentStatusResponse Of(
+        OverallStatus overall,
+        SectionStatus? chromatography,
+        SectionStatus? physicalChemical,
+        DateTime? lastReportDate,
+        DateTime? mostRecentReportDate,
+        string equipmentKey,
+        DateTime updatedAt)
     {
-        return string.Create(
-            CultureInfo.InvariantCulture,
-            $"{Descending(status.LastReportDate):D19}{Descending(status.Equipment.MostRecentReportDate):D19}{status.Equipment.EquipmentKey}");
+        ArgumentNullException.ThrowIfNull(equipmentKey);
+
+        return new EquipmentStatusResponse
+        {
+            Overall = OverallStatusText.Of(overall),
+            Chromatography = SectionStatusResponse.From(chromatography),
+            PhysicalChemical = SectionStatusResponse.From(physicalChemical),
+            LastReportDate = lastReportDate is DateTime last ? WireDate.From(last) : null,
+            UpdatedAt = DateTime.SpecifyKind(updatedAt, DateTimeKind.Utc),
+            SortKey = string.Create(
+                CultureInfo.InvariantCulture,
+                $"{Descending(lastReportDate):D19}{Descending(mostRecentReportDate):D19}{equipmentKey}")
+        };
     }
 
     private static long Descending(DateTime? moment)

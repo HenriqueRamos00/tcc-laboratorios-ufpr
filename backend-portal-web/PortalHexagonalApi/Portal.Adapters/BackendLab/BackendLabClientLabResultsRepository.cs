@@ -7,6 +7,8 @@ using Portal.Application.LabResults;
 using Portal.Application.LabResults.Exceptions;
 using Portal.Application.Paging;
 using Portal.Application.Quotes.Exceptions;
+using Portal.Application.ReportDocuments;
+using Portal.Application.ReportProjection;
 
 namespace Portal.Adapters.BackendLab;
 
@@ -23,14 +25,42 @@ public sealed class BackendLabClientLabResultsRepository(HttpClient httpClient) 
 
     public async Task<Page<ClientEquipment>> ListEquipmentAsync(
         EquipmentSearch? search,
+        OverallStatus? status,
         PageRequest page,
         CancellationToken cancellationToken)
     {
-        string filter = search is null ? string.Empty : "&search=" + Uri.EscapeDataString(search.Term);
+        string filter = SearchFilter(search)
+            + (status is OverallStatus wanted ? "&status=" + Uri.EscapeDataString(OverallStatusText.Of(wanted)) : string.Empty);
         Page<ClientEquipment>? equipment = await ReadPagesAsync(page, (number, size) =>
             ReadEquipmentPageAsync(PagePath("api/client/equipments", number, size) + filter, cancellationToken));
         return equipment ?? throw InvalidResponse("A lista de equipamentos do Spring não pode ser nula.");
     }
+
+    public async Task<IReadOnlyDictionary<OverallStatus, int>> CountEquipmentByStatusAsync(
+        EquipmentSearch? search,
+        CancellationToken cancellationToken)
+    {
+        string query = search is null ? string.Empty : "?" + SearchFilter(search)[1..];
+        using CancellationTokenSource operation = CreateOperationTimeout(cancellationToken);
+        using HttpResponseMessage response = await SendAsync(
+            new HttpRequestMessage(HttpMethod.Get, "api/client/equipments/status-counts" + query),
+            operation, cancellationToken);
+        await EnsureSuccessAsync(response, cancellationToken);
+        Dictionary<string, int> value = await ReadResponseAsync<Dictionary<string, int>>(response, operation, cancellationToken);
+
+        Dictionary<OverallStatus, int> counts = [];
+        foreach ((string text, int count) in value)
+        {
+            // Situação que o portal ainda não conhece não tem filtro na tela; fica de fora.
+            if (!OverallStatusText.TryParse(text, out OverallStatus known)) continue;
+            counts[known] = NonNegative(count, text);
+        }
+
+        return counts;
+    }
+
+    private static string SearchFilter(EquipmentSearch? search) =>
+        search is null ? string.Empty : "&search=" + Uri.EscapeDataString(search.Term);
 
     private async Task<Page<ClientEquipment>?> ReadEquipmentPageAsync(string path, CancellationToken cancellationToken)
     {
@@ -244,13 +274,41 @@ public sealed class BackendLabClientLabResultsRepository(HttpClient httpClient) 
         [JsonPropertyName("oilVolumeLiters")] public decimal? OilVolumeLiters { get; init; }
         [JsonRequired, JsonPropertyName("publishedAnalysisCount")] public int PublishedAnalysisCount { get; init; }
         [JsonPropertyName("latestPublishedAnalysis")] public SpringAnalysisSummary? LatestPublishedAnalysis { get; init; }
+        [JsonPropertyName("status")] public SpringEquipmentStatus? Status { get; init; }
 
         public ClientEquipment ToClientEquipment() => new ClientEquipment(
             RequiredId(Id), SerialNumber, Tag, Type, Substation, PrimaryVoltageKv, Manufacturer,
             ManufactureYear, PowerMva, OilType, OilVolumeLiters,
             RequiredId(Company?.Id), RequiredText(Company?.Name, "company.name"),
             NonNegative(PublishedAnalysisCount, "publishedAnalysisCount"),
-            LatestPublishedAnalysis?.ToClientAnalysisSummary()) with { Type = SpringClientValueMapper.DisplayEquipmentType(Type) };
+            LatestPublishedAnalysis?.ToClientAnalysisSummary(),
+            Status?.ToClientEquipmentStatus()) with { Type = SpringClientValueMapper.DisplayEquipmentType(Type) };
+    }
+
+    private sealed class SpringEquipmentStatus
+    {
+        [JsonRequired, JsonPropertyName("overall")] public string? Overall { get; init; }
+        [JsonPropertyName("chromatography")] public SpringSectionStatus? Chromatography { get; init; }
+        [JsonPropertyName("physicalChemical")] public SpringSectionStatus? PhysicalChemical { get; init; }
+        [JsonPropertyName("lastPublishedAt")] public DateTimeOffset? LastPublishedAt { get; init; }
+
+        public ClientEquipmentStatus ToClientEquipmentStatus() => new(
+            OverallStatusText.TryParse(Overall, out OverallStatus overall)
+                ? overall
+                : throw InvalidResponse("Campo status.overall desconhecido."),
+            Chromatography?.ToClientSectionStatus(),
+            PhysicalChemical?.ToClientSectionStatus(),
+            LastPublishedAt);
+    }
+
+    private sealed class SpringSectionStatus
+    {
+        [JsonPropertyName("classification")] public string? Classification { get; init; }
+        [JsonRequired, JsonPropertyName("reportId")] public string? ReportId { get; init; }
+        [JsonPropertyName("publishedAt")] public DateTimeOffset? PublishedAt { get; init; }
+
+        public ClientSectionStatus ToClientSectionStatus() => new(
+            ConformityText.Parse(Classification), RequiredId(ReportId), PublishedAt);
     }
 
     private sealed class SpringCompany
