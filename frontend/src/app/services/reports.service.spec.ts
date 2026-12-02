@@ -60,6 +60,32 @@ describe('ReportsService', () => {
     request.flush([]);
   });
 
+  it('filtra pelo laboratório quando ele é informado', () => {
+    service.list({ laboratory: 'Óleos', page: 1, pageSize: 50 }).subscribe();
+
+    const request = http.expectOne((req) => req.url === `${API_URL}/api/reports`);
+    expect(request.request.params.get('laboratory')).toBe('Óleos');
+    expect(request.request.params.get('page')).toBe('1');
+    request.flush([]);
+  });
+
+  it('não manda o filtro de laboratório quando nenhum foi escolhido', () => {
+    service.list({ page: 1, pageSize: 50 }).subscribe();
+
+    const request = http.expectOne((req) => req.url === `${API_URL}/api/reports`);
+    expect(request.request.params.has('laboratory')).toBeFalse();
+    request.flush([]);
+  });
+
+  it('lista os laboratórios que têm laudo para o cliente', () => {
+    let laboratories: readonly string[] = [];
+    service.laboratories().subscribe((found) => (laboratories = found));
+
+    http.expectOne(`${API_URL}/api/reports/laboratories`).flush(['Materiais', 'Óleos']);
+
+    expect(laboratories).toEqual(['Materiais', 'Óleos']);
+  });
+
   it('consulta os laudos pelo ID autorizado do orçamento e preserva a conclusão do Spring', () => {
     let result: import('./reports.service').ReportPage | undefined;
     service.list({ quoteId: '52', quoteCode: 'ORC-52', page: 2, pageSize: 1 })

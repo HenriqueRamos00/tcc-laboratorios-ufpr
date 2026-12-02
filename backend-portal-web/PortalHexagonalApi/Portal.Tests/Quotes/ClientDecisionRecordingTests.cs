@@ -1,6 +1,5 @@
 using Portal.Application.Paging;
 using Portal.Application.Quotes;
-using Portal.Domain.Pipeline;
 using Portal.Domain.Quotes;
 
 using Xunit;

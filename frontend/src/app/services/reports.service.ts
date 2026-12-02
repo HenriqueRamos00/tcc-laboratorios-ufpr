@@ -10,6 +10,7 @@ import { toDownloadedFile, type DownloadedFile } from '@shared/file-download';
 export interface ReportQuery extends PageRequest {
   readonly quoteCode?: string;
   readonly quoteId?: string;
+  readonly laboratory?: string;
 }
 
 export interface ReportPage extends Page<Report> {
@@ -37,9 +38,14 @@ export class ReportsService {
         })));
     }
     if (query.quoteCode) params['quoteCode'] = query.quoteCode;
+    if (query.laboratory) params['laboratory'] = query.laboratory;
     return this.http
       .get<Report[]>(this.baseUrl, { params, observe: 'response' })
       .pipe(map((response) => toPage(response, query)));
+  }
+
+  laboratories(): Observable<readonly string[]> {
+    return this.http.get<readonly string[]>(`${this.baseUrl}/laboratories`);
   }
 
   signedDocument(id: string): Observable<DownloadedFile> {

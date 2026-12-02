@@ -82,21 +82,21 @@ interface GasReading {
 // é a direita e `c` é a base. Trocar dois rótulos de lugar é o defeito que nem o
 // compilador nem a suíte enxergam, porque os três são texto do mesmo tipo.
 const DUVAL_1_AXES = {
-  leftAxis: 'Methane CH₄ %',
-  rightAxis: 'Ethylene C₂H₄ %',
-  baseAxis: 'Acetylene C₂H₂ %',
+  leftAxis: 'Metano CH₄ %',
+  rightAxis: 'Etileno C₂H₄ %',
+  baseAxis: 'Acetileno C₂H₂ %',
 } as const;
 
 const DUVAL_4_AXES = {
-  leftAxis: 'Hydrogen H₂ %',
-  rightAxis: 'Methane CH₄ %',
-  baseAxis: 'Ethane C₂H₆ %',
+  leftAxis: 'Hidrogênio H₂ %',
+  rightAxis: 'Metano CH₄ %',
+  baseAxis: 'Etano C₂H₆ %',
 } as const;
 
 const DUVAL_5_AXES = {
-  leftAxis: 'Methane CH₄ %',
-  rightAxis: 'Ethylene C₂H₄ %',
-  baseAxis: 'Ethane C₂H₆ %',
+  leftAxis: 'Metano CH₄ %',
+  rightAxis: 'Etileno C₂H₄ %',
+  baseAxis: 'Etano C₂H₆ %',
 } as const;
 
 export const DIAGNOSIS_METHODS: readonly string[] = [

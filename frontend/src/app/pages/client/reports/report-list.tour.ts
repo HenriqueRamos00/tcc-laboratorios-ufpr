@@ -14,6 +14,13 @@ export function reportListTour(): TourDefinition {
         text: '"Todos os Relatórios" lista cada laudo publicado. "Orçamentos com Relatório" agrupa os laudos pelo orçamento que os gerou.',
       },
       {
+        id: 'laboratorio',
+        target: 'relatorios-laboratorio',
+        side: 'bottom',
+        title: 'Filtrar por laboratório',
+        text: 'Escolha um laboratório para ver só os laudos emitidos por ele. "Todos" volta à lista completa.',
+      },
+      {
         id: 'busca',
         target: 'relatorios-busca',
         side: 'bottom',

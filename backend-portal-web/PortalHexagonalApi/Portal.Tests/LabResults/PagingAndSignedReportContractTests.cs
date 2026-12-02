@@ -1,7 +1,6 @@
 using System.Net;
 using System.Text.Json.Nodes;
 
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
@@ -284,9 +283,17 @@ public sealed class PagingAndSignedReportContractTests : IClassFixture<RunningPo
             return Task.FromResult<IReadOnlyList<ReportReading>>([]);
         }
 
+        public Task<IReadOnlyList<string>> ListLaboratoriesAsync(
+            CompanyScope scope,
+            CancellationToken cancellationToken)
+        {
+            return Task.FromResult<IReadOnlyList<string>>([]);
+        }
+
         public Task<Page<LabReport>> ListReportsAsync(
             CompanyScope scope,
             string? quoteCode,
+            string? laboratory,
             PageRequest page,
             CancellationToken cancellationToken)
         {

@@ -331,6 +331,7 @@ describe('skeletons das telas do cliente', () => {
             useValue: {
               list: (request: PageRequest) =>
                 of({ items: [], total: 0, page: request.page, pageSize: request.pageSize }),
+              laboratories: () => of([]),
             },
           },
         ],

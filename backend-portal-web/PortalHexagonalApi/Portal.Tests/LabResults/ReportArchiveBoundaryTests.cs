@@ -48,8 +48,12 @@ public sealed class ReportArchiveCeilingBoundaryTests
             CompanyScope scope, IReadOnlyList<string> reportIdentifications, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<ReportReading>>([]);
 
+        public Task<IReadOnlyList<string>> ListLaboratoriesAsync(
+            CompanyScope scope, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<string>>([]);
+
         public Task<Page<LabReport>> ListReportsAsync(
-            CompanyScope scope, string? quoteCode, PageRequest page, CancellationToken cancellationToken) =>
+            CompanyScope scope, string? quoteCode, string? laboratory, PageRequest page, CancellationToken cancellationToken) =>
             Task.FromResult(Page<LabReport>.Empty(page));
 
         public Task<SignedReportDocument?> GetSignedDocumentOfReportAsync(

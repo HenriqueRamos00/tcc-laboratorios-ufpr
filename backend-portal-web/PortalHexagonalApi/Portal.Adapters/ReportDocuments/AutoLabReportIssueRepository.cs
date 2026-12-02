@@ -23,6 +23,8 @@ public sealed class AutoLabReportIssueRepository : IReportIssueRepository
 {
     private const string FindingsCacheKey = "signed-report-findings";
 
+    private const string LaboratoryCacheKey = "report-laboratory";
+
     private static readonly MemoryCacheEntryOptions FindingsLifetime = new()
     {
         SlidingExpiration = TimeSpan.FromHours(12)
@@ -169,6 +171,7 @@ public sealed class AutoLabReportIssueRepository : IReportIssueRepository
     public async Task<Page<LabReport>> ListReportsAsync(
         CompanyScope scope,
         string? quoteCode,
+        string? laboratory,
         PageRequest page,
         CancellationToken cancellationToken)
     {
@@ -180,6 +183,9 @@ public sealed class AutoLabReportIssueRepository : IReportIssueRepository
         if (quoteCode is not null)
             authorized = authorized.Where(report => report.QuoteCode is not null
                 && string.Equals(report.QuoteCode.Trim(), quoteCode.Trim(), StringComparison.OrdinalIgnoreCase));
+
+        if (laboratory is not null)
+            authorized = await OfLaboratoryAsync([.. authorized], laboratory, cancellationToken);
 
         Page<CompanyReportRow> reports = Page<CompanyReportRow>.Of(
             authorized
@@ -195,6 +201,8 @@ public sealed class AutoLabReportIssueRepository : IReportIssueRepository
             ReportViewRow? shown = await ViewRowOfAsync(report.Id, cancellationToken);
 
             if (shown is null) continue;
+
+            RememberLaboratory(report.Id, shown.Nome);
 
             listed.Add(new LabReport(
                 report.Id,
@@ -212,6 +220,19 @@ public sealed class AutoLabReportIssueRepository : IReportIssueRepository
         }
 
         return reports.WithItems<LabReport>(listed);
+    }
+
+    public async Task<IReadOnlyList<string>> ListLaboratoriesAsync(
+        CompanyScope scope,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+
+        Dictionary<Guid, string?> laboratories = await LaboratoriesOfAsync(
+            await AuthorizedReportsAsync(scope, cancellationToken),
+            cancellationToken);
+
+        return LaboratoryName.Distinct(laboratories.Values);
     }
 
     public async Task<SignedReportDocument?> GetSignedDocumentOfReportAsync(
@@ -275,6 +296,57 @@ public sealed class AutoLabReportIssueRepository : IReportIssueRepository
             (chunk, rowLimit) => AutoLabQueries.LiveFilesAmong(_database, chunk, rowLimit),
             Unavailable,
             cancellationToken)];
+    }
+
+    private async Task<List<CompanyReportRow>> OfLaboratoryAsync(
+        IReadOnlyCollection<CompanyReportRow> reports,
+        string laboratory,
+        CancellationToken cancellationToken)
+    {
+        Dictionary<Guid, string?> laboratories = await LaboratoriesOfAsync(reports, cancellationToken);
+
+        return [.. reports.Where(report => LaboratoryName.Matches(laboratories[report.Id], laboratory))];
+    }
+
+    private async Task<Dictionary<Guid, string?>> LaboratoriesOfAsync(
+        IEnumerable<CompanyReportRow> reports,
+        CancellationToken cancellationToken)
+    {
+        Dictionary<Guid, string?> laboratories = [];
+        List<Guid> unknown = [];
+
+        foreach (Guid reportId in reports.Select(report => report.Id).Distinct())
+        {
+            if (_findings.TryGetValue((LaboratoryCacheKey, reportId), out string? known))
+                laboratories[reportId] = LaboratoryName.Stated(known);
+            else
+            {
+                laboratories[reportId] = null;
+                unknown.Add(reportId);
+            }
+        }
+
+        if (unknown.Count == 0) return laboratories;
+
+        List<ReportLaboratoryRow> rows = await AutoLabFetch.BoundedListInChunksAsync(
+            unknown,
+            _limits,
+            (chunk, rowLimit) => AutoLabQueries.LaboratoriesOfReports(_database, chunk, rowLimit),
+            Unavailable,
+            cancellationToken);
+
+        foreach (ReportLaboratoryRow row in rows.DistinctBy(row => row.ReportId))
+        {
+            RememberLaboratory(row.ReportId, row.Laboratory);
+            laboratories[row.ReportId] = LaboratoryName.Stated(row.Laboratory);
+        }
+
+        return laboratories;
+    }
+
+    private void RememberLaboratory(Guid reportId, string? laboratory)
+    {
+        _findings.Set((LaboratoryCacheKey, reportId), laboratory ?? string.Empty, FindingsLifetime);
     }
 
     private async Task<ReportViewRow?> ViewRowOfAsync(Guid reportId, CancellationToken cancellationToken)

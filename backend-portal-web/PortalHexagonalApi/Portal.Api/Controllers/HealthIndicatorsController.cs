@@ -8,7 +8,6 @@ using Portal.Application.LabResults.Exceptions;
 using Portal.Application.Nameplate.Exceptions;
 using Portal.Application.ReportDocuments.Exceptions;
 using Portal.Application.Visibility;
-using Portal.Domain.LabResults;
 
 namespace Portal.Api.Controllers;
 

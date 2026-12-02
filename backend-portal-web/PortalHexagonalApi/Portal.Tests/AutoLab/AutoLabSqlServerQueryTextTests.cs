@@ -40,6 +40,7 @@ public sealed class AutoLabSqlServerQueryTextTests
         "RegistryRowsOf",
         "ProgressRowsOf",
         "ReportViewRowOf",
+        "LaboratoriesOfReports",
         "LiveFilesAmong",
         "LiveFileOf"
     ];
@@ -337,9 +338,22 @@ public sealed class AutoLabSqlServerQueryTextTests
     }
 
     [Fact]
+    public void TheLaboratoriesAreAskedToTheReportViewByKeyAndOnlyForTheirName()
+    {
+        string sql = SqlOf("LaboratoriesOfReports");
+
+        _output.WriteLine(sql);
+
+        Assert.Matches(new Regex(@"WHERE \[\w+\]\.\[Oid\] IN \("), sql);
+        Assert.Matches(new Regex(@"^SELECT TOP\(@\w+\) \[\w+\]\.\[Oid\], \[\w+\]\.\[Nome\]\s", RegexOptions.Multiline), sql);
+        Assert.DoesNotContain("JOIN", sql, StringComparison.Ordinal);
+        Assert.DoesNotContain("OPENJSON", sql, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void NoOtherQueryTouchesTheReportView()
     {
-        foreach (string name in Names.Where(name => name != "ReportViewRowOf"))
+        foreach (string name in Names.Where(name => name is not "ReportViewRowOf" and not "LaboratoriesOfReports"))
             Assert.DoesNotContain("vwRelatoriosEnsaios", SqlOf(name), StringComparison.Ordinal);
     }
 
@@ -418,6 +432,7 @@ public sealed class AutoLabSqlServerQueryTextTests
             "RegistryRowsOf" => AutoLabQueries.RegistryRowsOf(database, values, 5001).ToQueryString(),
             "ProgressRowsOf" => AutoLabQueries.ProgressRowsOf(database, values, 5001).ToQueryString(),
             "ReportViewRowOf" => AutoLabQueries.ReportViewRowOf(database, Guid.Empty).ToQueryString(),
+            "LaboratoriesOfReports" => AutoLabQueries.LaboratoriesOfReports(database, [Guid.Empty, Guid.Empty], 501).ToQueryString(),
             "LiveFilesAmong" => AutoLabQueries.LiveFilesAmong(database, [Guid.Empty], 501).ToQueryString(),
             "LiveFileOf" => AutoLabQueries.LiveFileOf(database, Guid.Empty).ToQueryString(),
             _ => throw new ArgumentOutOfRangeException(nameof(name))

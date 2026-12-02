@@ -1,6 +1,6 @@
 import { fakeAsync, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { of } from 'rxjs';
+import { type Observable, of, throwError } from 'rxjs';
 
 import {
   PAGE_SIZE_WITHOUT_SCROLL_AREA,
@@ -11,7 +11,7 @@ import { DEFAULT_PAGE_SIZE, type PageRequest } from '@/app/model/page';
 import type { Quote } from '@/app/model/quote';
 import type { Report } from '@/app/model/report';
 import { QuotesService } from '@/app/services/quotes.service';
-import { ReportsService } from '@/app/services/reports.service';
+import { ReportsService, type ReportQuery } from '@/app/services/reports.service';
 
 import { ReportListComponent } from './report-list.component';
 
@@ -70,8 +70,13 @@ const ORCAMENTOS: ReadonlyArray<Quote> = [
   quote('quote-20', 'SET_2026_47711_V_1', 'Aprovado pelo cliente', 'relatorio-publicado'),
 ];
 
-function montarTela(total = TODOS_OS_LAUDOS.length) {
-  const pedidos: PageRequest[] = [];
+const LABORATORIOS: readonly string[] = ['Óleos', 'Materiais'];
+
+function montarTela(
+  total = TODOS_OS_LAUDOS.length,
+  laboratorios: () => Observable<readonly string[]> = () => of(LABORATORIOS),
+) {
+  const pedidos: ReportQuery[] = [];
   const pedidosDeOrcamentos: PageRequest[] = [];
   TestBed.configureTestingModule({
     providers: [
@@ -88,10 +93,11 @@ function montarTela(total = TODOS_OS_LAUDOS.length) {
       {
         provide: ReportsService,
         useValue: {
-          list: (request: PageRequest) => {
+          list: (request: ReportQuery) => {
             pedidos.push(request);
             return of({ items: TODOS_OS_LAUDOS, total, page: request.page, pageSize: request.pageSize });
           },
+          laboratories: laboratorios,
         },
       },
     ],
@@ -107,7 +113,14 @@ function montarTela(total = TODOS_OS_LAUDOS.length) {
     fixture.detectChanges();
   }
 
-  return { fixture, tela, abrirAba, pedidos, pedidosDeOrcamentos };
+  function escolherLaboratorio(valor: string): void {
+    const seletor = tela.querySelector('#panel-reports select') as HTMLSelectElement;
+    seletor.value = valor;
+    seletor.dispatchEvent(new Event('change'));
+    renderMeasuredTable(fixture);
+  }
+
+  return { fixture, tela, abrirAba, escolherLaboratorio, pedidos, pedidosDeOrcamentos };
 }
 
 describe('ReportListComponent, as duas portas de entrada dos laudos', () => {
@@ -156,6 +169,85 @@ describe('ReportListComponent, as duas portas de entrada dos laudos', () => {
     renderMeasuredTable(fixture);
 
     expect(pedidos.at(-1)).toEqual({ page: 2, pageSize: PAGE_SIZE });
+  }));
+
+  it('o filtro de laboratório fica acima da busca, com rótulo e as opções que a API devolve', fakeAsync(() => {
+    const { tela } = montarTela();
+
+    const rotulo = tela.querySelector('#panel-reports label') as HTMLLabelElement;
+    const seletor = rotulo.querySelector('select') as HTMLSelectElement;
+    const busca = tela.querySelector('#panel-reports app-search-field') as HTMLElement;
+    const opcoes = Array.from(seletor.options).map((opcao) => opcao.textContent?.trim());
+
+    expect(rotulo.textContent).toContain('Laboratório');
+    expect(opcoes).toEqual(['Todos', 'Materiais', 'Óleos']);
+    expect(seletor.value).toBe('');
+    expect(
+      rotulo.compareDocumentPosition(busca) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  }));
+
+  it('escolher um laboratório pede ao servidor só os laudos dele, a partir da primeira página', fakeAsync(() => {
+    const { fixture, tela, escolherLaboratorio, pedidos } = montarTela(120);
+
+    const proximo = Array.from(tela.querySelectorAll('app-pagination button')).find((botao) =>
+      botao.textContent?.includes('Próximo'),
+    ) as HTMLButtonElement;
+    proximo.click();
+    renderMeasuredTable(fixture);
+    escolherLaboratorio('Óleos');
+
+    expect(pedidos).toEqual([
+      { page: 1, pageSize: PAGE_SIZE },
+      { page: 2, pageSize: PAGE_SIZE },
+      { page: 1, pageSize: PAGE_SIZE, laboratory: 'Óleos' },
+    ]);
+  }));
+
+  it('a paginação continua dentro do laboratório escolhido, e "Todos" volta à lista completa', fakeAsync(() => {
+    const { fixture, tela, escolherLaboratorio, pedidos } = montarTela(120);
+
+    escolherLaboratorio('Materiais');
+    const proximo = Array.from(tela.querySelectorAll('app-pagination button')).find((botao) =>
+      botao.textContent?.includes('Próximo'),
+    ) as HTMLButtonElement;
+    proximo.click();
+    renderMeasuredTable(fixture);
+    escolherLaboratorio('');
+
+    expect(pedidos.slice(1)).toEqual([
+      { page: 1, pageSize: PAGE_SIZE, laboratory: 'Materiais' },
+      { page: 2, pageSize: PAGE_SIZE, laboratory: 'Materiais' },
+      { page: 1, pageSize: PAGE_SIZE },
+    ]);
+  }));
+
+  it('o filtro de laboratório combina com a busca na página carregada', fakeAsync(() => {
+    const { fixture, tela, escolherLaboratorio, pedidos } = montarTela();
+
+    escolherLaboratorio('Óleos');
+    const campo = tela.querySelector('#panel-reports input') as HTMLInputElement;
+    campo.value = '00308';
+    campo.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+
+    const codigos = Array.from(
+      tela.querySelectorAll('#panel-reports tbody tr td:first-child'),
+    ).map((celula) => celula.textContent?.trim());
+
+    expect(codigos).toEqual(['LACTEC-00308/2026']);
+    expect(pedidos.at(-1)).toEqual({ page: 1, pageSize: PAGE_SIZE, laboratory: 'Óleos' });
+  }));
+
+  it('sem a lista de laboratórios o filtro fica só com "Todos" e os laudos continuam na tela', fakeAsync(() => {
+    const { tela } = montarTela(TODOS_OS_LAUDOS.length, () => throwError(() => new Error('falhou')));
+
+    const opcoes = Array.from(
+      (tela.querySelector('#panel-reports select') as HTMLSelectElement).options,
+    ).map((opcao) => opcao.textContent?.trim());
+
+    expect(opcoes).toEqual(['Todos']);
+    expect(tela.querySelectorAll('#panel-reports tbody tr').length).toBe(TODOS_OS_LAUDOS.length);
   }));
 
   it('a busca sem resultado na página carregada orienta a revisar o termo, dentro da tabela', fakeAsync(() => {

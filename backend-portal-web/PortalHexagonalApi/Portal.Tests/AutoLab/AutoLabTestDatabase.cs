@@ -366,7 +366,8 @@ internal sealed class AutoLabTestDatabase : IDisposable
         DateTime? published = null,
         string? company = TestCompanies.Energy,
         string? quoteCode = null,
-        bool listed = false)
+        bool listed = false,
+        string? laboratory = "Óleos")
     {
         Guid oid = Guid.NewGuid();
         Guid? request = company is null ? null : RequestOf(company, quoteCode);
@@ -378,7 +379,7 @@ internal sealed class AutoLabTestDatabase : IDisposable
                 ("Oid", Text(oid)),
                 ("OrcamentoCRM", quoteCode),
                 ("IDAmostra", "AM-0001"),
-                ("Nome", "Óleos"),
+                ("Nome", laboratory),
                 ("PdfAssinado", signedPdf is null ? null : Text(signedPdf.Value)),
                 ("ClienteSolicitante", company),
                 ("Identificacao", identification),

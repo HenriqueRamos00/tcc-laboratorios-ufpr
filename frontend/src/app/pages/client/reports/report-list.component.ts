@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
-import { catchError, distinctUntilChanged, EMPTY, filter, switchMap, tap } from 'rxjs';
+import { catchError, distinctUntilChanged, EMPTY, filter, of, switchMap, tap } from 'rxjs';
 import { NgClass } from '@angular/common';
 import { MatIconModule } from '@angular/material/icon';
 import { RouterLink } from '@angular/router';
@@ -9,6 +9,7 @@ import {
   isMeasured,
   sameQuery,
   unmeasuredQuery,
+  type DataTableQuery,
 } from '@shared/components/data-table/data-table.model';
 import { EmptyStateComponent } from '@shared/components/empty-state/empty-state.component';
 import { PageHeaderComponent } from '@shared/components/page-header/page-header.component';
@@ -41,6 +42,15 @@ type ReportsTab = 'reports' | 'quotes';
 
 const CARD_PLACEHOLDER_COUNT = 3;
 
+interface ReportRequest {
+  readonly query: DataTableQuery;
+  readonly laboratory: string | null;
+}
+
+function sameRequest(left: ReportRequest, right: ReportRequest): boolean {
+  return sameQuery(left.query, right.query) && left.laboratory === right.laboratory;
+}
+
 @Component({
   selector: 'app-client-relatorios',
   standalone: true,
@@ -67,6 +77,8 @@ export class ReportListComponent {
   protected readonly activeTab = signal<ReportsTab>('reports');
 
   protected readonly reportSearch = signal('');
+  protected readonly laboratories = signal<readonly string[]>([]);
+  protected readonly laboratoryFilter = signal<string | null>(null);
   protected readonly quoteSearch = signal('');
 
   protected readonly quotePageSize = DEFAULT_PAGE_SIZE;
@@ -95,9 +107,15 @@ export class ReportListComponent {
     );
   });
 
-  protected readonly reportEmptyDescription = computed(() =>
-    this.reportSearch().trim() ? 'Revise o termo informado na busca.' : undefined,
-  );
+  protected readonly reportEmptyDescription = computed(() => {
+    if (this.reportSearch().trim()) return 'Revise o termo informado na busca.';
+    return this.laboratoryFilter() ? 'Não há laudos publicados deste laboratório.' : undefined;
+  });
+
+  private readonly reportRequest = computed<ReportRequest>(() => ({
+    query: this.reportQuery(),
+    laboratory: this.laboratoryFilter(),
+  }));
 
   protected readonly visibleQuotes = computed(() => {
     const list = this.quotesWithReport() ?? [];
@@ -114,16 +132,26 @@ export class ReportListComponent {
   constructor() {
     registerPageTour(reportListTour);
 
-    toObservable(this.reportQuery)
+    this.reportsService
+      .laboratories()
       .pipe(
-        filter(isMeasured),
-        distinctUntilChanged(sameQuery),
+        catchError(() => of<readonly string[]>([])),
+        takeUntilDestroyed(),
+      )
+      .subscribe((laboratories) =>
+        this.laboratories.set([...laboratories].sort((left, right) => left.localeCompare(right, 'pt-BR'))),
+      );
+
+    toObservable(this.reportRequest)
+      .pipe(
+        filter((request) => isMeasured(request.query)),
+        distinctUntilChanged(sameRequest),
         tap(() => {
           this.reportsLoading.set(true);
           this.reportsFailed.set(false);
         }),
-        switchMap((query) =>
-          this.reportsService.list(query).pipe(
+        switchMap(({ query, laboratory }) =>
+          this.reportsService.list(laboratory ? { ...query, laboratory } : query).pipe(
             catchError(() => {
               this.reportsFailed.set(true);
               this.reportsLoading.set(false);
@@ -169,6 +197,13 @@ export class ReportListComponent {
 
   protected goToQuotePage(page: number): void {
     this.quotePage.set(page);
+  }
+
+  protected chooseLaboratory(event: Event): void {
+    const chosen = (event.target as HTMLSelectElement).value || null;
+    if (chosen === this.laboratoryFilter()) return;
+    this.laboratoryFilter.set(chosen);
+    this.reportQuery.update((query) => ({ ...query, page: 1 }));
   }
 
   protected selectTab(tab: ReportsTab): void {
