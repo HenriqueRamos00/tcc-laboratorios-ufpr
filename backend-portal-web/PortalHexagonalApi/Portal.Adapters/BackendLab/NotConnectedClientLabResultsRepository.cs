@@ -1,6 +1,7 @@
 using Portal.Application.LabResults;
 using Portal.Application.LabResults.Exceptions;
 using Portal.Application.Paging;
+using Portal.Application.ReportProjection;
 
 namespace Portal.Adapters.BackendLab;
 
@@ -11,8 +12,12 @@ public sealed class NotConnectedClientLabResultsRepository : IClientLabResultsRe
         new("A fonte de resultados de cliente não está conectada.");
 
     public Task<Page<ClientEquipment>> ListEquipmentAsync(
-        EquipmentSearch? search, PageRequest page, CancellationToken cancellationToken) =>
+        EquipmentSearch? search, OverallStatus? status, PageRequest page, CancellationToken cancellationToken) =>
         Task.FromException<Page<ClientEquipment>>(Unavailable());
+
+    public Task<IReadOnlyDictionary<OverallStatus, int>> CountEquipmentByStatusAsync(
+        EquipmentSearch? search, CancellationToken cancellationToken) =>
+        Task.FromException<IReadOnlyDictionary<OverallStatus, int>>(Unavailable());
 
     public Task<ClientEquipment?> GetEquipmentAsync(string equipmentId, CancellationToken cancellationToken) =>
         Task.FromException<ClientEquipment?>(Unavailable());

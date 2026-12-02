@@ -2,6 +2,7 @@ using Portal.Application.LabResults;
 using Portal.Application.Paging;
 using Portal.Application.ReportDocuments;
 using Portal.Application.ReportDocuments.Exceptions;
+using Portal.Application.ReportProjection;
 using Portal.Application.Reports;
 using Portal.Application.Visibility;
 using Portal.Domain.LabResults;
@@ -149,8 +150,12 @@ public sealed class ClientReportArchiveTests
         public List<PageRequest> PagesAsked { get; } = [];
 
         public Task<Page<ClientEquipment>> ListEquipmentAsync(
-            EquipmentSearch? search, PageRequest page, CancellationToken cancellationToken) =>
+            EquipmentSearch? search, OverallStatus? status, PageRequest page, CancellationToken cancellationToken) =>
             Task.FromResult(Page<ClientEquipment>.Empty(page));
+
+        public Task<IReadOnlyDictionary<OverallStatus, int>> CountEquipmentByStatusAsync(
+            EquipmentSearch? search, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyDictionary<OverallStatus, int>>(new Dictionary<OverallStatus, int>());
 
         public Task<ClientEquipment?> GetEquipmentAsync(string equipmentId, CancellationToken cancellationToken) =>
             Task.FromResult<ClientEquipment?>(null);

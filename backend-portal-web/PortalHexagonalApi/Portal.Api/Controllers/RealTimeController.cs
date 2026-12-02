@@ -4,6 +4,7 @@ using System.Runtime.CompilerServices;
 
 using Microsoft.AspNetCore.Mvc;
 
+using Portal.Api.Configuration;
 using Portal.Api.LabResults;
 using Portal.Api.RealTime;
 using Portal.Application.Visibility;
@@ -20,11 +21,13 @@ public sealed class RealTimeController : ControllerBase
 
     private readonly InMemoryRealTimeChannel _channel;
     private readonly RealTimeOptions _options;
+    private readonly PortalOptions _portalOptions;
 
-    public RealTimeController(InMemoryRealTimeChannel channel, RealTimeOptions options)
+    public RealTimeController(InMemoryRealTimeChannel channel, RealTimeOptions options, PortalOptions portalOptions)
     {
         _channel = channel;
         _options = options;
+        _portalOptions = portalOptions;
     }
 
     [HttpGet]
@@ -33,6 +36,9 @@ public sealed class RealTimeController : ControllerBase
     [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
     public async Task<IActionResult> Connect(CancellationToken cancellationToken)
     {
+        if (_portalOptions.DataSource == PortalOptions.BackendLabSource)
+            return await ConnectWithoutPublisherAsync(cancellationToken);
+
         string? userKey = RealTimeUser.KeyOf(User);
 
         if (userKey is null) return this.TenantNotIdentified();
@@ -56,6 +62,52 @@ public sealed class RealTimeController : ControllerBase
         }
 
         return new EmptyResult();
+    }
+
+    /// <summary>
+    /// Com o Spring a sessao nao e identificada por esta API e nada publica no canal: a
+    /// situacao dos equipamentos e calculada na consulta. A tela ainda abre a conexao quando a
+    /// lista traz situacao, e responder 401 a ela encerraria a sessao do cliente. A conexao
+    /// fica aberta so com o ping, ate a duracao maxima ou ate o cliente sair.
+    /// </summary>
+    private async Task<IActionResult> ConnectWithoutPublisherAsync(CancellationToken cancellationToken)
+    {
+        if (!SpringBearerCredential.IsValid(Request.Headers.Authorization.ToString()))
+        {
+            Response.Headers.WWWAuthenticate = "Bearer";
+            return this.ReportAuthenticationRequired();
+        }
+
+        Response.Headers["X-Accel-Buffering"] = "no";
+
+        await TypedResults
+            .ServerSentEvents(PingsOnly(cancellationToken))
+            .ExecuteAsync(HttpContext);
+
+        return new EmptyResult();
+    }
+
+    private async IAsyncEnumerable<SseItem<string>> PingsOnly(
+        [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        using CancellationTokenSource duration = new(TimeSpan.FromMinutes(_options.MaxDurationMinutes));
+        using CancellationTokenSource closing = CancellationTokenSource
+            .CreateLinkedTokenSource(cancellationToken, duration.Token);
+        TimeSpan pingInterval = TimeSpan.FromSeconds(_options.PingIntervalSeconds);
+
+        while (true)
+        {
+            yield return new SseItem<string>(string.Empty, PingEvent);
+
+            try
+            {
+                await Task.Delay(pingInterval, closing.Token);
+            }
+            catch (OperationCanceledException)
+            {
+                yield break;
+            }
+        }
     }
 
     private async IAsyncEnumerable<SseItem<string>> EventsOf(

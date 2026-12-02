@@ -22,7 +22,7 @@ public sealed class BackendLabClientLabResultsRepositoryTests
         using HttpClient client = Client(new ResponseHandler((_, _) => Task.FromResult(JsonResponse(EquipmentPage))));
         BackendLabClientLabResultsRepository repository = new(client);
 
-        Page<ClientEquipment> page = await repository.ListEquipmentAsync(null, new PageRequest(1, 20), CancellationToken.None);
+        Page<ClientEquipment> page = await repository.ListEquipmentAsync(null, null, new PageRequest(1, 20), CancellationToken.None);
         ClientEquipment equipment = Assert.Single(page.Items);
 
         Assert.Equal("eq-opaque-81", equipment.Id);
@@ -110,7 +110,7 @@ public sealed class BackendLabClientLabResultsRepositoryTests
         Assert.True(EquipmentSearch.TryCreate("TR", out EquipmentSearch? search));
 
         Page<ClientEquipment> page = await repository.ListEquipmentAsync(
-            search, new PageRequest(2, 150), CancellationToken.None);
+            search, null, new PageRequest(2, 150), CancellationToken.None);
 
         Assert.Equal(["?page=2&pageSize=100&search=TR", "?page=3&pageSize=100&search=TR"], asked);
         Assert.Equal((2, 150, 320), (page.PageNumber, page.PageSize, page.TotalCount));
@@ -131,7 +131,7 @@ public sealed class BackendLabClientLabResultsRepositoryTests
         BackendLabClientLabResultsRepository repository = new(client);
 
         Page<ClientEquipment> page = await repository.ListEquipmentAsync(
-            null, new PageRequest(3, 100), CancellationToken.None);
+            null, null, new PageRequest(3, 100), CancellationToken.None);
 
         Assert.Equal(["?page=3&pageSize=100"], asked);
         Assert.Equal(("eq-201", 100), (page.Items[0].Id, page.Items.Count));
@@ -194,7 +194,7 @@ public sealed class BackendLabClientLabResultsRepositoryTests
         {
             context.HttpContext = new DefaultHttpContext();
             context.HttpContext.Request.Headers.Authorization = $"Bearer {token}";
-            await repository.ListEquipmentAsync(null, new PageRequest(1, 20), CancellationToken.None);
+            await repository.ListEquipmentAsync(null, null, new PageRequest(1, 20), CancellationToken.None);
         }
 
         await Task.WhenAll(Task.Run(() => CallWithToken("token-one")), Task.Run(() => CallWithToken("token-two")));

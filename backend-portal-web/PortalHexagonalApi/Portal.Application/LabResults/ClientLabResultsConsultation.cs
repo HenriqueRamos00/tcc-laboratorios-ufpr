@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using Portal.Application.Paging;
 using Portal.Application.ReportDocuments;
 using Portal.Application.ReportDocuments.Exceptions;
+using Portal.Application.ReportProjection;
 using Portal.Application.Reports;
 using Portal.Domain.LabResults;
 using Portal.Domain.Reports;
@@ -19,11 +20,15 @@ public sealed partial class ClientLabResultsConsultation(
     private static readonly PageRequest WholeArchive = new(1, EquipmentReportArchive.MaxReports);
 
     public Task<Page<ClientEquipment>> ListEquipmentAsync(
-        EquipmentSearch? search, PageRequest page, CancellationToken cancellationToken)
+        EquipmentSearch? search, OverallStatus? status, PageRequest page, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(page);
-        return results.ListEquipmentAsync(search, page, cancellationToken);
+        return results.ListEquipmentAsync(search, status, page, cancellationToken);
     }
+
+    public Task<IReadOnlyDictionary<OverallStatus, int>> CountEquipmentByStatusAsync(
+        EquipmentSearch? search, CancellationToken cancellationToken) =>
+        results.CountEquipmentByStatusAsync(search, cancellationToken);
 
     public Task<ClientEquipment?> GetEquipmentAsync(string equipmentId, CancellationToken cancellationToken) =>
         results.GetEquipmentAsync(RequiredId(equipmentId), cancellationToken);
@@ -140,6 +145,8 @@ public sealed partial class ClientLabResultsConsultation(
             reportSources, mapped, selectedMapped, ReportAnalysisType.PhysicalChemical);
         ClientAnalysis? gasReport = FindReportSource(
             reportSources, mapped, selectedMapped, ReportAnalysisType.Chromatography);
+        IReadOnlyList<ReportConclusion> physicalChemicalReports = ConclusionsOf(physicalChemicalReport);
+        IReadOnlyList<ReportConclusion> gasReports = ConclusionsOf(gasReport);
 
         return new SampleHealthIndicators(
             equipment.SerialNumber,
@@ -153,8 +160,14 @@ public sealed partial class ClientLabResultsConsultation(
             Tag = equipment.Tag,
             NominalVoltage = VoltageText(equipment.PrimaryVoltageKv),
             Oil = InsulatingOil.Recognize(equipment.OilType),
-            PhysicalChemicalReports = ConclusionsOf(physicalChemicalReport),
-            GasReports = ConclusionsOf(gasReport)
+            PhysicalChemicalReports = physicalChemicalReports,
+            GasReports = gasReports,
+            // O laudo exibido de cada bloco e o da analise escolhida, ou o mais recente do tipo.
+            // A classificacao tecnica dele e a conformidade do medidor, como o laudo lido do PDF.
+            PhysicalChemicalResult = physicalChemicalReports.FirstOrDefault()?.ResultLabel,
+            PhysicalChemicalConformity = physicalChemicalReports.FirstOrDefault()?.Conformity,
+            GasResult = gasReports.FirstOrDefault()?.ResultLabel,
+            GasConformity = gasReports.FirstOrDefault()?.Conformity
         };
     }
 
@@ -218,18 +231,35 @@ public sealed partial class ClientLabResultsConsultation(
                 source.ReportId, chosen.ReportId, StringComparison.Ordinal));
     }
 
-    private static IReadOnlyList<ReportConclusion> ConclusionsOf(ClientAnalysis? analysis) => analysis is null
-        ? []
-        :
+    private static IReadOnlyList<ReportConclusion> ConclusionsOf(ClientAnalysis? analysis)
+    {
+        if (analysis is null) return [];
+
+        Conformity? conformity = ConformityText.Parse(analysis.TechnicalClassification?.Trim().ToLowerInvariant());
+
+        return
         [
             new ReportConclusion(
                 analysis.ReportCode,
                 TimeZoneInfo.ConvertTime(analysis.PublishedAt, PortalTimeZone).DateTime,
-                null,
-                null,
-                analysis.TechnicalClassification,
+                ClassificationLabel(conformity, analysis.TechnicalClassification),
+                conformity,
+                string.IsNullOrWhiteSpace(analysis.TestType) ? null : analysis.TestType.Trim(),
                 ParagraphsOf(analysis.Conclusion))
         ];
+    }
+
+    /// <summary>
+    /// O rotulo da classificacao com as mesmas palavras do portal. Texto que nao e uma das
+    /// tres classificacoes segue como veio, sem cor: e o que o laboratorio escreveu.
+    /// </summary>
+    private static string? ClassificationLabel(Conformity? conformity, string? classification) => conformity switch
+    {
+        Conformity.Normal => "Normal",
+        Conformity.Warning => "Alerta",
+        Conformity.NonConforming => "Não conforme",
+        _ => string.IsNullOrWhiteSpace(classification) ? null : classification.Trim()
+    };
 
     private static IReadOnlyList<string> ParagraphsOf(string? text) => string.IsNullOrWhiteSpace(text)
         ? []

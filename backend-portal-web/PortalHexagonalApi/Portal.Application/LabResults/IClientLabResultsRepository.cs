@@ -1,4 +1,5 @@
 using Portal.Application.Paging;
+using Portal.Application.ReportProjection;
 
 namespace Portal.Application.LabResults;
 
@@ -9,8 +10,15 @@ namespace Portal.Application.LabResults;
 /// </summary>
 public interface IClientLabResultsRepository
 {
+    /// <summary>
+    /// Com <paramref name="status"/>, a fonte filtra pela situação antes de paginar, para o
+    /// total da página falar só dos equipamentos naquela situação.
+    /// </summary>
     Task<Page<ClientEquipment>> ListEquipmentAsync(
-        EquipmentSearch? search, PageRequest page, CancellationToken cancellationToken);
+        EquipmentSearch? search, OverallStatus? status, PageRequest page, CancellationToken cancellationToken);
+
+    Task<IReadOnlyDictionary<OverallStatus, int>> CountEquipmentByStatusAsync(
+        EquipmentSearch? search, CancellationToken cancellationToken);
 
     Task<ClientEquipment?> GetEquipmentAsync(string equipmentId, CancellationToken cancellationToken);
 

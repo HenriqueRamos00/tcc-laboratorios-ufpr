@@ -882,18 +882,27 @@ describe('EquipmentListComponent: botão Atualizar do título', () => {
     fixture.destroy();
   }));
 
-  it('sem nada para atualizar, o botão volta na resposta', fakeAsync(() => {
+  it('sem nada para atualizar, o botão volta na resposta e a lista e a contagem são relidas', fakeAsync(() => {
     const fixture = montar([equipamento('QQ', '571289', NAO_CONFORME)]);
     const http = TestBed.inject(HttpTestingController);
 
     conectar(fixture);
+    tick(STATUS_COUNT_REFRESH_MS);
+    const contagensAntes = contagens.searches.length;
+
     botaoDoTitulo(fixture)?.click();
     pedidoGeral(http).flush(PARADO);
+    http
+      .expectOne(FIRST_PAGE)
+      .flush([equipamento('QQ', '571289', NORMAL)], { headers: { 'X-Total-Count': '1' } });
+    tick(STATUS_COUNT_REFRESH_MS);
     fixture.detectChanges();
 
     expect(textoDoBotaoDoTitulo(fixture)).toBe('Atualizar');
     expect(botaoDoTitulo(fixture)?.disabled).toBeFalse();
     expect(botaoDoTitulo(fixture)?.querySelector('mat-icon')?.classList).not.toContain('animate-spin');
+    expect(situacoes(fixture)).toEqual(['Normal']);
+    expect(contagens.searches.length).toBe(contagensAntes + 1);
     http.verify();
     fixture.destroy();
   }));
@@ -914,6 +923,7 @@ describe('EquipmentListComponent: botão Atualizar do título', () => {
     expect(botaoDoTitulo(fixture)?.disabled).toBeTrue();
 
     pedidoGeral(http).flush(PARADO);
+    http.expectOne(FIRST_PAGE).flush(montadas, { headers: { 'X-Total-Count': String(totalMontado) } });
     fixture.detectChanges();
 
     expect(textoDoBotaoDoTitulo(fixture)).toBe('Atualizar');

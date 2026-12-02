@@ -1,5 +1,7 @@
 using Portal.Application.LabResults;
 using Portal.Application.Paging;
+using Portal.Application.ReportDocuments;
+using Portal.Application.ReportProjection;
 using Portal.Application.Reports;
 using Portal.Domain.LabResults;
 using Portal.Domain.Reports;
@@ -72,7 +74,7 @@ public sealed class ClientLabResultsConsultationTests
     }
 
     [Fact]
-    public async Task LaudoDoBackendLabViraListaDeUmItemSemRotulo()
+    public async Task ClassificacaoTecnicaNaoReconhecidaViraRotuloSemCorEMedidorSemConformidade()
     {
         ClientLabResultsConsultation consultation = Consultation([
             Analysis("report-a", "test-a", "eq-87", "P-1", DateTimeOffset.Parse("2026-11-14T12:00:00Z"), [Gas("h2", "h2", 1m)])]);
@@ -83,11 +85,55 @@ public sealed class ClientLabResultsConsultationTests
         ReportConclusion report = Assert.Single(indicators!.GasReports);
         Assert.Equal("report-a", report.Identification);
         Assert.Equal(new DateTime(2026, 11, 14, 9, 0, 0), report.Date);
-        Assert.Null(report.ResultLabel);
-        Assert.Equal("Classificação técnica", report.Title);
+        Assert.Equal("Classificação técnica", report.ResultLabel);
+        Assert.Null(report.Conformity);
+        Assert.Equal("Análise cromatográfica", report.Title);
         Assert.Equal(["Conclusão do snapshot"], report.Paragraphs);
         Assert.Empty(indicators.PhysicalChemicalReports);
-        Assert.Null(indicators.GasResult);
+        Assert.Equal("Classificação técnica", indicators.GasResult);
+        Assert.Null(indicators.GasConformity);
+        Assert.Null(indicators.PhysicalChemicalConformity);
+    }
+
+    [Theory]
+    [InlineData("normal", Conformity.Normal, "Normal")]
+    [InlineData("alerta", Conformity.Warning, "Alerta")]
+    [InlineData(" Nao-Conforme ", Conformity.NonConforming, "Não conforme")]
+    public async Task ClassificacaoTecnicaDoLaudoExibidoEhAConformidadeDoMedidor(
+        string classification, Conformity expected, string label)
+    {
+        ClientLabResultsConsultation consultation = Consultation([
+            Analysis("report-a", "test-a", "eq-87", "P-1", DateTimeOffset.Parse("2026-11-14T12:00:00Z"),
+                [Gas("h2", "h2", 1m)], classification: classification)]);
+
+        SampleHealthIndicators? indicators = await consultation.GetHealthIndicatorsAsync(
+            "eq-87", null, CancellationToken.None);
+
+        ReportConclusion report = Assert.Single(indicators!.GasReports);
+        Assert.Equal(expected, report.Conformity);
+        Assert.Equal(label, report.ResultLabel);
+        Assert.Equal(expected, indicators.GasConformity);
+        Assert.Equal(label, indicators.GasResult);
+        Assert.Null(indicators.PhysicalChemicalConformity);
+    }
+
+    [Fact]
+    public async Task AnaliseEscolhidaNoHistoricoDecideAConformidadeDoMedidor()
+    {
+        ClientAnalysis older = Analysis("report-old", "test-old", "eq-87", "P-1",
+            DateTimeOffset.Parse("2026-10-01T12:00:00Z"), [Gas("h2", "h2", 1m)], classification: "nao-conforme");
+        ClientAnalysis newer = Analysis("report-new", "test-new", "eq-87", "P-2",
+            DateTimeOffset.Parse("2026-11-14T12:00:00Z"), [Gas("h2", "h2", 2m)], classification: "normal");
+        ClientLabResultsConsultation consultation = Consultation([newer, older]);
+
+        SampleHealthIndicators? overview = await consultation.GetHealthIndicatorsAsync(
+            "eq-87", null, CancellationToken.None);
+        SampleHealthIndicators? chosen = await consultation.GetHealthIndicatorsAsync(
+            "eq-87", "report-old", CancellationToken.None);
+
+        Assert.Equal(Conformity.Normal, overview!.GasConformity);
+        Assert.Equal(Conformity.NonConforming, chosen!.GasConformity);
+        Assert.Equal("report-old", Assert.Single(chosen.GasReports).Identification);
     }
 
     [Fact]
@@ -142,7 +188,8 @@ public sealed class ClientLabResultsConsultationTests
         string? protocol,
         DateTimeOffset publishedAt,
         IReadOnlyList<ClientMeasurement> measurements,
-        bool includeEquipment = true) => new(
+        bool includeEquipment = true,
+        string? classification = "Classificação técnica") => new(
             reportId,
             reportId,
             testId,
@@ -157,7 +204,7 @@ public sealed class ClientLabResultsConsultationTests
             new DateOnly(2026, 11, 13),
             publishedAt,
             publishedAt,
-            "Classificação técnica",
+            classification,
             "Conclusão do snapshot",
             true,
             measurements);
@@ -171,8 +218,12 @@ public sealed class ClientLabResultsConsultationTests
         ClientReportDetail? reportDetail = null) : IClientLabResultsRepository
     {
         public Task<Page<ClientEquipment>> ListEquipmentAsync(
-            EquipmentSearch? search, PageRequest page, CancellationToken cancellationToken) =>
+            EquipmentSearch? search, OverallStatus? status, PageRequest page, CancellationToken cancellationToken) =>
             Task.FromResult(Page<ClientEquipment>.Of([Equipment], page));
+
+        public Task<IReadOnlyDictionary<OverallStatus, int>> CountEquipmentByStatusAsync(
+            EquipmentSearch? search, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyDictionary<OverallStatus, int>>(new Dictionary<OverallStatus, int>());
 
         public Task<ClientEquipment?> GetEquipmentAsync(string equipmentId, CancellationToken cancellationToken) =>
             Task.FromResult<ClientEquipment?>(equipmentId == Equipment.Id ? Equipment : null);

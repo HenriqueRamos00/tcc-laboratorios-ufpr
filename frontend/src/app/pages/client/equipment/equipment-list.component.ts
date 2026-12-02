@@ -319,6 +319,11 @@ export class EquipmentListComponent {
           }
 
           this.sync.set(state.running ? state : null);
+
+          // Sem carga em andamento não virá evento de fim: a situação já está em dia (com o
+          // Spring ela é calculada na própria consulta). Atualizar é então reler a lista e
+          // as contagens.
+          if (!state.running) this.reloads.next(false);
         },
         error: (error: unknown) => {
           this.askingAll.set(false);
