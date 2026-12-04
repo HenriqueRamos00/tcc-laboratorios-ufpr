@@ -7,10 +7,42 @@ data class Equipment(
     val type: String?,
     val location: String?,
     val equipmentTag: String? = null,
+    /** `null` quando a fonte não informa ou, na fonte AutoLAB, enquanto os laudos não foram lidos. */
+    val status: EquipmentStatus? = null,
 ) {
     /** TAG mostrada na tela; ver [preferredTag]. */
     val displayTag: String? get() = preferredTag(equipmentTag, tag)
+
+    val overallStatus: OverallStatus? get() = OverallStatus.of(status?.overall)
 }
+
+/** Situação de um equipamento pelos laudos assinados, como vem em GET /api/equipments. */
+data class EquipmentStatus(val overall: String?)
+
+/** A situação geral, na ordem em que o portal web a lista: da que pede atenção para a que não diz nada. */
+enum class OverallStatus(val code: String) {
+    NON_COMPLIANT("nao-conforme"),
+    ALERT("alerta"),
+    NORMAL("normal"),
+    NO_REPORT("sem-laudo"),
+    UNCLASSIFIED("sem-classificacao"),
+    ;
+
+    /** A classificação do laboratório, quando a situação é uma; as outras duas não classificam. */
+    val classification: LabClassification? get() = LabClassification.of(code)
+
+    companion object {
+        fun of(code: String?): OverallStatus? = entries.find { it.code == code?.trim() }
+    }
+}
+
+/** Quantos equipamentos há em cada situação. Os que estão sem situação só contam no total. */
+internal fun countByStatus(equipment: List<Equipment>): Map<OverallStatus, Int> =
+    equipment.mapNotNull(Equipment::overallStatus).groupingBy { it }.eachCount()
+
+/** Os equipamentos na situação [status], na ordem da API; `null` quer dizer todos. */
+internal fun filterByStatus(equipment: List<Equipment>, status: OverallStatus?): List<Equipment> =
+    if (status == null) equipment else equipment.filter { it.overallStatus == status }
 
 /** Identificação de um equipamento, como devolvida por GET /api/equipments/{id}. */
 data class EquipmentDetail(

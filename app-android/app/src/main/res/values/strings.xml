@@ -117,6 +117,14 @@
     <string name="equipment_loading">Carregando equipamentos…</string>
     <string name="equipment_empty">Nenhum equipamento encontrado.</string>
     <string name="equipment_no_matches">Nenhum equipamento corresponde à busca.</string>
+    <string name="equipment_no_status_matches">Nenhum equipamento nesta situação.</string>
+    <string name="equipment_status">Situação</string>
+    <string name="equipment_status_no_report">Sem resultado</string>
+    <string name="equipment_status_unclassified">Sem classificação</string>
+    <string name="equipment_status_all">Todos</string>
+    <string name="equipment_status_filter_label">Filtrar pela situação</string>
+    <string name="equipment_status_filter_option">%1$s (%2$d)</string>
+    <string name="equipment_status_filter_hint">As quantidades contam só os equipamentos com a situação já carregada. Em Todos está a lista completa.</string>
     <string name="equipment_loading_error">Não foi possível carregar os equipamentos. Verifique sua conexão e tente novamente.</string>
     <!-- Detalhe de um equipamento: espelha a página "Detalhes do Equipamento" do portal web. -->
     <string name="equipment_details_title">Detalhes do Equipamento</string>
@@ -163,6 +171,19 @@
     <string name="health_report_issued">emitido em %1$s</string>
     <string name="health_verdict">Resultado: %1$s</string>
     <string name="health_report_none">Nenhum laudo publicado.</string>
+    <string name="health_previous_reports_show">Ver laudos anteriores (%1$d)</string>
+    <string name="health_previous_reports_hide">Ocultar laudos anteriores</string>
+    <string name="health_previous_report_open">Ler laudo</string>
+    <string name="health_oil_type">Tipo do óleo: %1$s</string>
+    <string name="health_oil_mineral">Óleo mineral isolante</string>
+    <string name="health_oil_natural_ester">Óleo vegetal (éster natural)</string>
+    <string name="health_oil_silicone">Óleo de silicone</string>
+    <string name="health_oil_not_informed">não informado</string>
+    <string name="health_oil_unrecognized">não reconhecido</string>
+    <string name="health_oil_unrecognized_as">%1$s (tipo não reconhecido)</string>
+    <string name="health_limit_without_criterion">sem critério para este tipo de óleo</string>
+    <string name="health_limit_oil_not_informed">tipo do óleo não informado</string>
+    <string name="health_limit_oil_unrecognized">tipo do óleo não reconhecido</string>
     <string name="health_report_missing">O laboratório não informou a conclusão desta análise.</string>
     <string name="health_report_expand">Ler parecer completo</string>
     <string name="health_report_collapse">Mostrar menos</string>

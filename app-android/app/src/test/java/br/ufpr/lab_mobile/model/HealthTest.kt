@@ -105,6 +105,39 @@ class HealthTest {
     }
 
     @Test
+    fun `a test without limit says why only when the API explains`() {
+        val indicators = PhysicalChemicalBlock(
+            conformity = null,
+            verdict = null,
+            columns = listOf(AnalysisColumn("2026-11-23")),
+            tests = listOf(
+                PhysicalChemicalTest("agua", "Teor de Água", null, null, null, " oil-type-without-criterion "),
+                PhysicalChemicalTest("rigidez", "Rigidez", null, "-", null, "oil-type-not-informed"),
+                PhysicalChemicalTest("cor", "Cor", null, null, null, "codigo-novo"),
+                PhysicalChemicalTest("densidade", "Densidade", null, "máx. 0,9", null, "oil-type-unrecognized"),
+            ),
+            reports = null,
+        ).toPanel().indicators
+        assertEquals(LimitAbsence.WITHOUT_CRITERION, indicators[0].limitAbsence)
+        assertEquals(LimitAbsence.OIL_NOT_INFORMED, indicators[1].limitAbsence)
+        assertNull("an unknown reason is not invented", indicators[2].limitAbsence)
+        assertEquals("máx. 0,9", indicators[3].limit)
+        assertNull("a registered limit needs no reason", indicators[3].limitAbsence)
+        assertEquals(R.string.health_limit_oil_unrecognized, LimitAbsence.OIL_UNRECOGNIZED.label)
+    }
+
+    @Test
+    fun `the oil type keeps the kind the API recognized and what the register says`() {
+        assertEquals(OilKind.NATURAL_ESTER, OilType("natural-ester", "Óleo vegetal").knownKind)
+        val unrecognized = OilType(" unrecognized ", " Ascarel ")
+        assertEquals(OilKind.UNRECOGNIZED, unrecognized.knownKind)
+        assertEquals("Ascarel", unrecognized.knownReported)
+        assertNull(OilType("outro", null).knownKind)
+        assertNull(OilType("not-informed", "-").knownReported)
+        assertNull("an older API sends no oil type", HealthIndicators(null, null, null).oilType)
+    }
+
+    @Test
     fun `absent blocks are empty panels`() {
         val empty = HealthIndicators(null, null, null)
         assertTrue(empty.gases.indicators.isEmpty())
@@ -128,8 +161,10 @@ class HealthTest {
     fun `the panel shows the current report with the classification and verdict of the block`() {
         val current = PublishedReport("LACTEC-05230/2025", "2025-12-01", "LAUDO DA ANÁLISE CROMATOGRÁFICA", listOf("Normal."))
         val older = PublishedReport("LACTEC-04410/2025", "2025-09-19", null, listOf("Antigo."))
-        val panel = DissolvedGasBlock("nao-conforme", " Descarga elétrica ", null, null, listOf(current, older)).toPanel()
+        val oldest = PublishedReport("LACTEC-03100/2024", "2024-08-02", null, null)
+        val panel = DissolvedGasBlock("nao-conforme", " Descarga elétrica ", null, null, listOf(current, older, oldest)).toPanel()
         assertEquals("the API lists the current report first", current, panel.report)
+        assertEquals("the others keep the API order", listOf(older, oldest), panel.previousReports)
         assertEquals(LabClassification.NON_COMPLIANT, panel.classification)
         assertEquals("Descarga elétrica", panel.verdict)
 
@@ -137,6 +172,8 @@ class HealthTest {
         assertNull("an unknown code is not a classification", blank.classification)
         assertNull("the laboratory registered no verdict", blank.verdict)
         assertNull(blank.report)
+        assertTrue(blank.previousReports.isEmpty())
+        assertTrue(HealthPanel.EMPTY.previousReports.isEmpty())
     }
 
     @Test
@@ -149,6 +186,16 @@ class HealthTest {
         assertNull(empty.knownIdentification)
         assertNull("the minimum date is not a date", empty.knownDate)
         assertNull(empty.heading)
+    }
+
+    @Test
+    fun `each report carries its own classification and verdict`() {
+        val report = PublishedReport("LACTEC-04410/2025", null, null, null, resultLabel = " Descarga elétrica ", conformity = "nao-conforme")
+        assertEquals(LabClassification.NON_COMPLIANT, report.classification)
+        assertEquals("Descarga elétrica", report.verdict)
+        val unclassified = PublishedReport("LACTEC-04411/2025", null, null, null, resultLabel = "-", conformity = "Normal")
+        assertNull("codes are lowercase, labels are not codes", unclassified.classification)
+        assertNull(unclassified.verdict)
     }
 
     @Test
