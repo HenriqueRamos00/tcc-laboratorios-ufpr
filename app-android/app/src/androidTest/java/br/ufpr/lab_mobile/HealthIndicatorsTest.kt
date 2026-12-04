@@ -62,7 +62,9 @@ class HealthIndicatorsTest {
         onActivity { activity ->
             assertEquals("the detail name wins over the API tag", "TR-PLACA", text(activity, R.id.equipmentName))
             assertEquals("Normal", text(activity, R.id.classification))
+            assertEquals("a verdict that repeats the classification is not shown", View.GONE, activity.findViewById<View>(R.id.verdict).visibility)
             assertEquals("Análise mais recente: 23/11/2026", text(activity, R.id.analysisDate))
+            assertEquals("LACTEC-05230/2025 · emitido em 01/12/2025", text(activity, R.id.reportReference))
             assertEquals("Sem anormalidades.", text(activity, R.id.reportText))
             assertEquals(View.GONE, activity.findViewById<View>(R.id.reportHeading).visibility)
             assertEquals(
@@ -92,6 +94,8 @@ class HealthIndicatorsTest {
         selectTab(1)
         onActivity { activity ->
             assertEquals(View.GONE, activity.findViewById<View>(R.id.classification).visibility)
+            assertEquals(View.GONE, activity.findViewById<View>(R.id.verdict).visibility)
+            assertEquals("LACTEC-04809/2025", text(activity, R.id.reportReference))
             assertEquals("ENSAIOS EM ÓLEO ISOLANTE", text(activity, R.id.reportHeading))
             assertEquals(context.getString(R.string.health_report_missing), text(activity, R.id.reportText))
             assertEquals(listOf(Triple("Teor de Água (ppm m/m)", "18,4", "")), cards(activity, R.id.highlights))
@@ -103,8 +107,22 @@ class HealthIndicatorsTest {
     }
 
     @Test
+    fun aVerdictThatNamesTheFaultIsShownAndAMissingReportIsSaid() {
+        body = body(conformity = "nao-conforme", verdict = "Descarga elétrica", reports = "[]")
+        launch()
+        awaitContent()
+        onActivity { activity ->
+            assertEquals("Não conforme", text(activity, R.id.classification))
+            assertEquals("Resultado: Descarga elétrica", text(activity, R.id.verdict))
+            assertEquals(View.GONE, activity.findViewById<View>(R.id.reportReference).visibility)
+            assertEquals(View.GONE, activity.findViewById<View>(R.id.reportHeading).visibility)
+            assertEquals(context.getString(R.string.health_report_none), text(activity, R.id.reportText))
+        }
+    }
+
+    @Test
     fun aTypeWithoutAnalysesSaysSoAndTheOtherOpensFirst() {
-        body = body(gases = """{"analysisDates":[],"gases":[],"report":{"title":null,"paragraphs":[]}}""")
+        body = body(gases = """{"analysisDates":[],"gases":[],"reports":[]}""")
         launch()
         awaitContent()
         onActivity { assertEquals("opens the tab with results", 1, it.findViewById<TabLayout>(R.id.healthTabs).selectedTabPosition) }
@@ -220,16 +238,22 @@ class HealthIndicatorsTest {
     private companion object {
         fun body(
             paragraph: String = "Sem anormalidades.",
-            gases: String = """{"analysisDates":["2025-11-10","2026-11-23"],"gases":[
+            conformity: String = "normal",
+            verdict: String = "NORMAL",
+            reports: String = """[{"identification":"LACTEC-05230/2025","date":"2025-12-01","resultLabel":"$verdict",
+                "conformity":"$conformity","title":null,"paragraphs":["$paragraph"]}]""",
+            gases: String = """{"conformity":"$conformity","verdict":"$verdict",
+                "analysisDates":["2025-11-10","2026-11-23"],"gases":[
                 {"key":"h2","name":"Hidrogênio","formula":"H₂","results":[25.0,25]},
                 {"key":"co","name":"Monóxido de Carbono","formula":"CO","results":[300]},
                 {"key":"c2h2","name":"Acetileno","formula":"C₂H₂","results":[2,"ND"]},
                 {"key":"combustiveis","name":"Total de Gases Combustíveis","formula":"","results":[320,361]}],
-                "report":{"title":"normal","paragraphs":["$paragraph"]}}""",
+                "reports":$reports}""",
         ) = """{"tag":"SN-17","dissolvedGases":$gases,
             "physicalChemical":{"columns":[{"date":"2026-11-23","isCurrentResult":true}],"tests":[
                 {"key":"agua","name":"Teor de Água (ppm m/m)","method":"NBR 10710","limit":"máx. 40","valuesByAnalysis":[18.4]},
                 {"key":"densidade","name":"Densidade","method":"-","limit":"-","valuesByAnalysis":[0.87]}],
-                "report":{"title":"ENSAIOS EM ÓLEO ISOLANTE","paragraphs":[]}}}"""
+                "reports":[{"identification":"LACTEC-04809/2025","date":null,"resultLabel":null,"conformity":null,
+                  "title":"ENSAIOS EM ÓLEO ISOLANTE","paragraphs":[]}]}}"""
     }
 }

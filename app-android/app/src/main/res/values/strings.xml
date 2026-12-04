@@ -158,8 +158,11 @@
     <string name="health_tab_oil">Físico-químico</string>
     <string name="health_no_gases">Este equipamento não tem análise cromatográfica.</string>
     <string name="health_no_oil">Este equipamento não tem análise físico-química.</string>
-    <string name="health_report_title">Parecer do laboratório</string>
+    <string name="health_report_title">Laudo atual</string>
     <string name="health_analysis_date">Análise mais recente: %1$s</string>
+    <string name="health_report_issued">emitido em %1$s</string>
+    <string name="health_verdict">Resultado: %1$s</string>
+    <string name="health_report_none">Nenhum laudo publicado.</string>
     <string name="health_report_missing">O laboratório não informou a conclusão desta análise.</string>
     <string name="health_report_expand">Ler parecer completo</string>
     <string name="health_report_collapse">Mostrar menos</string>

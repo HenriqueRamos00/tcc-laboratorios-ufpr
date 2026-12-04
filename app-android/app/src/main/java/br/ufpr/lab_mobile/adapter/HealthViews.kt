@@ -15,6 +15,7 @@ import br.ufpr.lab_mobile.databinding.ItemHealthResultBinding
 import br.ufpr.lab_mobile.model.HealthIndicator
 import br.ufpr.lab_mobile.model.LabClassification
 import br.ufpr.lab_mobile.model.MeasuredValue
+import br.ufpr.lab_mobile.model.PublishedReport
 import br.ufpr.lab_mobile.model.Variation
 import java.math.BigDecimal
 import java.text.NumberFormat
@@ -95,6 +96,23 @@ internal fun TextView.showClassification(classification: LabClassification?) {
         LabClassification.NON_COMPLIANT -> R.color.lactec_danger_bg
     }))
 }
+
+/**
+ * O resultado nas palavras do laboratório, como "Descarga elétrica". Some quando só repete a
+ * classificação, como o "NORMAL" ao lado da etiqueta Normal.
+ */
+internal fun TextView.showVerdict(verdict: String?, classification: LabClassification?) {
+    val repeated = classification != null && verdict.equals(resources.getString(classification.label), ignoreCase = true)
+    val shown = verdict?.takeUnless { repeated }
+    isVisible = shown != null
+    text = shown?.let { resources.getString(R.string.health_verdict, it) }
+}
+
+/** Número e data de emissão do laudo, com o que a fonte tiver. */
+internal fun PublishedReport.reference(resources: Resources): String = listOfNotNull(
+    knownIdentification,
+    formatDisplayDate(knownDate)?.let { resources.getString(R.string.health_report_issued, it) },
+).joinToString(" · ")
 
 private fun TextView.showVariation(indicator: HealthIndicator) {
     val description = indicator.variation?.displayText(resources, indicator.unit)

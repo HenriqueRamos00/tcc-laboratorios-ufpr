@@ -12,14 +12,15 @@ import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
 import br.ufpr.lab_mobile.R
 import br.ufpr.lab_mobile.adapter.formatDisplayDate
+import br.ufpr.lab_mobile.adapter.reference
 import br.ufpr.lab_mobile.adapter.showClassification
 import br.ufpr.lab_mobile.adapter.showHighlights
 import br.ufpr.lab_mobile.adapter.showResults
+import br.ufpr.lab_mobile.adapter.showVerdict
 import br.ufpr.lab_mobile.adapter.stacksFields
 import br.ufpr.lab_mobile.databinding.ActivityHealthIndicatorsBinding
 import br.ufpr.lab_mobile.model.HealthIndicators
 import br.ufpr.lab_mobile.model.HealthPanel
-import br.ufpr.lab_mobile.model.TestReport
 import br.ufpr.lab_mobile.service.HealthApiService
 import br.ufpr.lab_mobile.service.HealthService
 import br.ufpr.lab_mobile.service.RetrofitProvider
@@ -30,8 +31,8 @@ import kotlinx.coroutines.launch
 import retrofit2.HttpException
 
 /**
- * Indicadores de saúde de um equipamento, versão resumida da página do portal web: o parecer do
- * laboratório, os resultados em destaque e todos os resultados da análise mais recente.
+ * Indicadores de saúde de um equipamento, versão resumida da página do portal web: o laudo atual,
+ * os resultados em destaque e todos os resultados da análise mais recente.
  *
  * O app não classifica nem diagnostica. Os métodos de diagnóstico, como os triângulos de Duval,
  * ficam só no portal web, onde há espaço para o contexto que eles exigem.
@@ -155,14 +156,22 @@ class HealthIndicatorsActivity : PortalActivity() {
     }
 
     private fun renderReport(panel: HealthPanel) {
-        val report: TestReport? = panel.report
+        val report = panel.report
         binding.analysisDate.text = getString(
             R.string.health_analysis_date, formatDisplayDate(panel.date) ?: getString(R.string.equipment_not_informed),
         )
-        binding.classification.showClassification(report?.classification)
+        val reference = report?.reference(resources).orEmpty()
+        binding.reportReference.text = reference
+        binding.reportReference.isVisible = reference.isNotEmpty()
+        binding.classification.showClassification(panel.classification)
+        binding.verdict.showVerdict(panel.verdict, panel.classification)
         binding.reportHeading.text = report?.heading
         binding.reportHeading.isVisible = report?.heading != null
-        binding.reportText.text = report?.text?.ifEmpty { null } ?: getString(R.string.health_report_missing)
+        binding.reportText.text = when {
+            report == null -> getString(R.string.health_report_none)
+            report.text.isEmpty() -> getString(R.string.health_report_missing)
+            else -> report.text
+        }
         applyReportExpansion()
     }
 

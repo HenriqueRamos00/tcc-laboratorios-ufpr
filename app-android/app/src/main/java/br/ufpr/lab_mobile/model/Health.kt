@@ -15,9 +15,14 @@ data class HealthIndicators(
 }
 
 data class DissolvedGasBlock(
+    /** Classificação do laudo atual; ver [LabClassification]. */
+    val conformity: String?,
+    /** Resultado do laudo atual nas palavras do laboratório, como "Descarga elétrica". */
+    val verdict: String?,
     val analysisDates: List<String?>?,
     val gases: List<DissolvedGas>?,
-    val report: TestReport?,
+    /** Laudos publicados, o atual primeiro. */
+    val reports: List<PublishedReport>?,
 ) {
     fun toPanel(): HealthPanel {
         val dates = analysisDates.orEmpty()
@@ -27,7 +32,10 @@ data class DissolvedGasBlock(
                 method = null, limit = null, readings = readings(dates, gas.results),
             )
         }
-        return HealthPanel(indicators, HIGHLIGHTED_GASES, knownDate(dates.lastOrNull()), report)
+        return HealthPanel(
+            indicators, HIGHLIGHTED_GASES, knownDate(dates.lastOrNull()),
+            LabClassification.of(conformity), verdict.known(), reports.orEmpty().firstOrNull(),
+        )
     }
 }
 
@@ -40,9 +48,14 @@ data class DissolvedGas(
 )
 
 data class PhysicalChemicalBlock(
+    /** Classificação do laudo atual; ver [LabClassification]. */
+    val conformity: String?,
+    /** Resultado do laudo atual nas palavras do laboratório. */
+    val verdict: String?,
     val columns: List<AnalysisColumn>?,
     val tests: List<PhysicalChemicalTest>?,
-    val report: TestReport?,
+    /** Laudos publicados, o atual primeiro. */
+    val reports: List<PublishedReport>?,
 ) {
     fun toPanel(): HealthPanel {
         val dates = columns.orEmpty().map(AnalysisColumn::date)
@@ -53,7 +66,10 @@ data class PhysicalChemicalBlock(
                 method = test.method.known(), limit = test.limit.known(), readings = readings(dates, test.valuesByAnalysis),
             )
         }
-        return HealthPanel(indicators, HIGHLIGHTED_TESTS, knownDate(dates.lastOrNull()), report)
+        return HealthPanel(
+            indicators, HIGHLIGHTED_TESTS, knownDate(dates.lastOrNull()),
+            LabClassification.of(conformity), verdict.known(), reports.orEmpty().firstOrNull(),
+        )
     }
 }
 
@@ -67,24 +83,38 @@ data class PhysicalChemicalTest(
     val valuesByAnalysis: List<JsonElement?>?,
 )
 
-/** Parecer do laboratório sobre a análise mais recente daquele tipo. */
-data class TestReport(val title: String?, val paragraphs: List<String?>?) {
-    /**
-     * Classificação dada pelo laboratório. Só a fonte Spring a envia, no lugar do título; na fonte
-     * AutoLAB o título é o do laudo e não classifica nada.
-     */
-    val classification: LabClassification? get() = LabClassification.entries.find { it.code == title?.trim() }
+/**
+ * Um laudo publicado para um tipo de análise. A API também envia a classificação e o resultado de
+ * cada laudo, mas a tela só mostra os do laudo atual, que já chegam no bloco.
+ */
+data class PublishedReport(
+    /** Número do laudo, como "LACTEC-04809/2025". */
+    val identification: String?,
+    val date: String?,
+    val title: String?,
+    val paragraphs: List<String?>?,
+) {
+    val knownIdentification: String? get() = identification.known()
 
-    /** Título do laudo, quando não é uma classificação. */
-    val heading: String? get() = title.known().takeIf { classification == null }
+    /** Data de emissão, ou `null` quando a fonte não tem. */
+    val knownDate: String? get() = knownDate(date)
+
+    val heading: String? get() = title.known()
 
     val text: String get() = paragraphs.orEmpty().mapNotNull { it?.trim()?.takeIf(String::isNotEmpty) }.joinToString("\n\n")
 }
 
+/** Classificação que o laboratório deu ao laudo. O app só a mostra; nunca a calcula. */
 enum class LabClassification(val code: String) {
     NORMAL("normal"),
     ALERT("alerta"),
     NON_COMPLIANT("nao-conforme"),
+    ;
+
+    companion object {
+        /** Código ausente ou desconhecido não vira classificação. */
+        fun of(code: String?): LabClassification? = entries.find { it.code == code?.trim() }
+    }
 }
 
 /** Os resultados de um tipo de análise, prontos para a tela. */
@@ -93,13 +123,18 @@ class HealthPanel(
     highlightedKeys: List<String>,
     /** Data da análise mais recente, ou `null` quando a fonte não informa. */
     val date: String?,
-    val report: TestReport?,
+    /** Classificação do laudo atual. */
+    val classification: LabClassification?,
+    /** Resultado do laudo atual, que pode repetir a classificação ou nomear a falha. */
+    val verdict: String?,
+    /** O laudo atual, ou `null` quando nenhum foi publicado. */
+    val report: PublishedReport?,
 ) {
     /** Os indicadores em destaque que este equipamento tem, na ordem de importância. */
     val highlights: List<HealthIndicator> = highlightedKeys.mapNotNull { key -> indicators.find { it.key == key } }
 
     companion object {
-        val EMPTY = HealthPanel(emptyList(), emptyList(), null, null)
+        val EMPTY = HealthPanel(emptyList(), emptyList(), null, null, null, null)
     }
 }
 
