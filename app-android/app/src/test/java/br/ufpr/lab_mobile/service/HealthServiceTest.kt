@@ -11,6 +11,7 @@ import okhttp3.Request
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -32,17 +33,25 @@ class HealthServiceTest {
         assertEquals(MeasuredValue.Quantity(BigDecimal("25.0")), gases.indicators[0].latest)
         assertEquals(MeasuredValue.NotDetected, gases.indicators[1].latest)
         assertEquals("null stays not performed", MeasuredValue.NotPerformed, gases.indicators[2].latest)
-        assertEquals(LabClassification.NORMAL, gases.report?.classification)
-        assertEquals("Sem anormalidades.", gases.report?.text)
-        assertEquals("máx. 40", indicators.oil.indicators.single().limit)
-        assertEquals(MeasuredValue.Text("<5"), indicators.oil.indicators.single().latest)
+        assertEquals(LabClassification.NON_COMPLIANT, gases.classification)
+        assertEquals("Descarga elétrica", gases.verdict)
+        assertEquals("the current report is the first", "LACTEC-05230/2025", gases.report?.knownIdentification)
+        assertEquals("2025-12-01", gases.report?.knownDate)
+        assertEquals("LAUDO DA ANÁLISE CROMATOGRÁFICA", gases.report?.heading)
+        assertEquals("Recomenda-se nova análise.", gases.report?.text)
+        val oil = indicators.oil
+        assertEquals("máx. 40", oil.indicators.single().limit)
+        assertEquals(MeasuredValue.Text("<5"), oil.indicators.single().latest)
+        assertNull("no report was published", oil.report)
+        assertNull(oil.classification)
+        assertNull(oil.verdict)
     }
 
     @Test
     fun `an equipment without analyses has empty panels`() = runBlocking {
         val indicators = service {
-            """{"tag":"TR-A","physicalChemical":{"columns":[],"tests":[],"report":{"title":null,"paragraphs":[]}},
-                "dissolvedGases":{"analysisDates":[],"gases":[],"report":{"title":null,"paragraphs":[]}}}"""
+            """{"tag":"TR-A","physicalChemical":{"columns":[],"tests":[],"reports":[]},
+                "dissolvedGases":{"analysisDates":[],"gases":[],"reports":[]}}"""
         }.getIndicators("MQ")
         assertTrue(indicators.gases.indicators.isEmpty())
         assertTrue(indicators.oil.indicators.isEmpty())
@@ -95,14 +104,20 @@ class HealthServiceTest {
               "columns":[{"date":"2026-11-23","isCurrentResult":true}],
               "analyses":[{"date":"2026-11-23","values":{"agua":null}}],
               "tests":[{"key":"agua","name":"Teor de Água (ppm m/m)","method":"NBR 10710","limit":"máx. 40",
-                "valuesByAnalysis":["<5"],"classification":null}],
-              "report":{"title":null,"paragraphs":[]}},
-            "dissolvedGases":{"conformity":null,"verdict":null,"analysisDates":["2026-11-23"],
+                "valuesByAnalysis":["<5"],"limitAbsence":null,"classification":null}],
+              "reports":[]},
+            "dissolvedGases":{"conformity":"nao-conforme","verdict":"Descarga elétrica","analysisDates":["2026-11-23"],
               "analyses":[{"date":"2026-11-23","values":{"h2":25.0,"c2h2":null}}],
               "gases":[{"key":"h2","name":"Hidrogênio","formula":"H₂","results":[25.0]},
                 {"key":"c2h2","name":"Acetileno","formula":"C₂H₂","results":["ND"]},
                 {"key":"co","name":"Monóxido de Carbono","formula":"CO","results":[null]}],
-              "report":{"title":"normal","paragraphs":["Sem anormalidades."]}},
+              "reports":[
+                {"identification":"LACTEC-05230/2025","date":"2025-12-01","resultLabel":"Descarga elétrica",
+                  "conformity":"nao-conforme","title":"LAUDO DA ANÁLISE CROMATOGRÁFICA",
+                  "paragraphs":["Recomenda-se nova análise."]},
+                {"identification":"LACTEC-04410/2025","date":"2025-09-19","resultLabel":"NORMAL",
+                  "conformity":"normal","title":"LAUDO DA ANÁLISE CROMATOGRÁFICA","paragraphs":["Antigo."]}]},
+            "oilType":{"kind":"mineral","reported":"Mineral"},
             "diagnosis":null,"unreadableResults":[],"totalizerChecks":[]}"""
     }
 }

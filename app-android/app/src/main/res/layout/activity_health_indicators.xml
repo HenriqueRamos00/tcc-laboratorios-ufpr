@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- "Indicadores de Saúde": resumo da página de indicadores do portal web, com o parecer do
-     laboratório, os destaques e todos os resultados da análise mais recente. -->
+<!-- "Indicadores de Saúde": resumo da página de indicadores do portal web, com o laudo atual,
+     os destaques e todos os resultados da análise mais recente. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
@@ -193,6 +193,16 @@
                             tools:text="Análise mais recente: 23/11/2026" />
 
                         <TextView
+                            android:id="@+id/reportReference"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:fontFamily="@font/inter"
+                            android:textColor="@color/lactec_muted"
+                            android:textSize="12sp"
+                            tools:text="LACTEC-04809/2025 · emitido em 30/10/2025" />
+
+                        <TextView
                             android:id="@+id/classification"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
@@ -205,6 +215,18 @@
                             android:textSize="14sp"
                             android:textStyle="bold"
                             tools:text="@string/health_classification_normal" />
+
+                        <TextView
+                            android:id="@+id/verdict"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:fontFamily="@font/inter"
+                            android:textColor="@color/lactec_ink"
+                            android:textSize="14sp"
+                            android:visibility="gone"
+                            tools:text="Resultado: Descarga elétrica"
+                            tools:visibility="visible" />
 
                         <TextView
                             android:id="@+id/reportHeading"
