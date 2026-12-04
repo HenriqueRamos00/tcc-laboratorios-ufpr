@@ -1,7 +1,9 @@
 package br.ufpr.lab_mobile.service
 
 import br.ufpr.lab_mobile.model.LabClassification
+import br.ufpr.lab_mobile.model.LimitAbsence
 import br.ufpr.lab_mobile.model.MeasuredValue
+import br.ufpr.lab_mobile.model.OilKind
 import java.math.BigDecimal
 import kotlinx.coroutines.runBlocking
 import okhttp3.Interceptor
@@ -39,9 +41,16 @@ class HealthServiceTest {
         assertEquals("2025-12-01", gases.report?.knownDate)
         assertEquals("LAUDO DA ANÁLISE CROMATOGRÁFICA", gases.report?.heading)
         assertEquals("Recomenda-se nova análise.", gases.report?.text)
+        val previous = gases.previousReports.single()
+        assertEquals("LACTEC-04410/2025", previous.knownIdentification)
+        assertEquals(LabClassification.NORMAL, previous.classification)
+        assertEquals("NORMAL", previous.verdict)
+        assertEquals(OilKind.MINERAL, indicators.oilType?.knownKind)
         val oil = indicators.oil
-        assertEquals("máx. 40", oil.indicators.single().limit)
-        assertEquals(MeasuredValue.Text("<5"), oil.indicators.single().latest)
+        assertEquals("máx. 40", oil.indicators[0].limit)
+        assertEquals(MeasuredValue.Text("<5"), oil.indicators[0].latest)
+        assertNull(oil.indicators[1].limit)
+        assertEquals(LimitAbsence.WITHOUT_CRITERION, oil.indicators[1].limitAbsence)
         assertNull("no report was published", oil.report)
         assertNull(oil.classification)
         assertNull(oil.verdict)
@@ -104,7 +113,9 @@ class HealthServiceTest {
               "columns":[{"date":"2026-11-23","isCurrentResult":true}],
               "analyses":[{"date":"2026-11-23","values":{"agua":null}}],
               "tests":[{"key":"agua","name":"Teor de Água (ppm m/m)","method":"NBR 10710","limit":"máx. 40",
-                "valuesByAnalysis":["<5"],"limitAbsence":null,"classification":null}],
+                "valuesByAnalysis":["<5"],"limitAbsence":null,"classification":null},
+                {"key":"cor","name":"Cor","method":"NBR 14483","limit":null,"limitAbsence":"oil-type-without-criterion",
+                "valuesByAnalysis":[1.5],"classification":null}],
               "reports":[]},
             "dissolvedGases":{"conformity":"nao-conforme","verdict":"Descarga elétrica","analysisDates":["2026-11-23"],
               "analyses":[{"date":"2026-11-23","values":{"h2":25.0,"c2h2":null}}],

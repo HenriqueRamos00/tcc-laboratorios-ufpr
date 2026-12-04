@@ -22,6 +22,26 @@
         <TextView android:id="@+id/equipmentType" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="@color/lactec_ink" android:textSize="13sp" android:textStyle="bold" />
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="@string/equipment_location" android:textColor="@color/lactec_muted" android:textSize="13sp" />
         <TextView android:id="@+id/location" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="@color/lactec_ink" android:textSize="13sp" android:textStyle="bold" />
+        <LinearLayout
+            android:id="@+id/statusField"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:visibility="gone">
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="@string/equipment_status" android:textColor="@color/lactec_muted" android:textSize="13sp" />
+            <TextView
+                android:id="@+id/status"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:background="@drawable/bg_status_pill"
+                android:fontFamily="@font/inter"
+                android:paddingHorizontal="10dp"
+                android:paddingVertical="4dp"
+                android:textColor="@color/lactec_ink"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+        </LinearLayout>
         <com.google.android.material.button.MaterialButton
             android:id="@+id/viewEquipment"
             android:layout_width="wrap_content"

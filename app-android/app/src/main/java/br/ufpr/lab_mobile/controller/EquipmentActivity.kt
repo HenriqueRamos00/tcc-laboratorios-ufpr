@@ -18,14 +18,20 @@ import br.ufpr.lab_mobile.R
 import br.ufpr.lab_mobile.adapter.EquipmentAdapter
 import br.ufpr.lab_mobile.adapter.FixedViewAdapter
 import br.ufpr.lab_mobile.adapter.ListFooterAdapter
+import br.ufpr.lab_mobile.adapter.label
+import br.ufpr.lab_mobile.adapter.paintStatus
 import br.ufpr.lab_mobile.databinding.ActivityEquipmentBinding
 import br.ufpr.lab_mobile.databinding.EquipmentListHeaderBinding
 import br.ufpr.lab_mobile.model.Equipment
+import br.ufpr.lab_mobile.model.OverallStatus
+import br.ufpr.lab_mobile.model.countByStatus
+import br.ufpr.lab_mobile.model.filterByStatus
 import br.ufpr.lab_mobile.model.filterEquipment
 import br.ufpr.lab_mobile.service.EquipmentApiService
 import br.ufpr.lab_mobile.service.EquipmentService
 import br.ufpr.lab_mobile.service.PagedList
 import br.ufpr.lab_mobile.service.RetrofitProvider
+import com.google.android.material.chip.Chip
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -38,6 +44,9 @@ class EquipmentActivity : PortalActivity() {
     private var status: LoadStatus = LoadStatus.Loading
     private var requestJob: Job? = null
     private var savedListPosition: Parcelable? = null
+    /** Situação escolhida no filtro; `null` é Todos. */
+    private var statusFilter: OverallStatus? = null
+    private lateinit var statusChips: List<Pair<Chip, OverallStatus?>>
     private val equipmentAdapter = EquipmentAdapter { EquipmentDetailsActivity.open(this, it.id) }
     private val footerAdapter = ListFooterAdapter { loadEquipment() }
 
@@ -86,6 +95,7 @@ class EquipmentActivity : PortalActivity() {
                 true
             }
         }
+        setUpStatusFilter(savedInstanceState?.getString(STATE_STATUS_FILTER)?.let(OverallStatus::valueOf))
         header.retry.setOnClickListener { loadEquipment() }
         loadEquipment()
     }
@@ -93,6 +103,7 @@ class EquipmentActivity : PortalActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         if (::header.isInitialized) {
             outState.putString(STATE_SEARCH, header.search.text?.toString())
+            outState.putString(STATE_STATUS_FILTER, statusFilter?.name)
             outState.putParcelable(STATE_LIST_POSITION, savedListPosition ?: binding.equipmentList.layoutManager?.onSaveInstanceState())
         }
         super.onSaveInstanceState(outState)
@@ -116,10 +127,36 @@ class EquipmentActivity : PortalActivity() {
         }
     }
 
-    /** Redesenha a tela a partir do que já chegou, da situação da leitura e do termo de busca. */
+    private fun setUpStatusFilter(restored: OverallStatus?) {
+        statusChips = listOf(
+            header.statusAll to null,
+            header.statusNonCompliant to OverallStatus.NON_COMPLIANT,
+            header.statusAlert to OverallStatus.ALERT,
+            header.statusNormal to OverallStatus.NORMAL,
+            header.statusNoReport to OverallStatus.NO_REPORT,
+            header.statusUnclassified to OverallStatus.UNCLASSIFIED,
+        )
+        statusChips.forEach { (chip, status) -> status?.let(chip::paintStatus) }
+        statusFilter = restored
+        header.statusFilter.check(statusChips.first { it.second == restored }.first.id)
+        header.statusFilter.setOnCheckedStateChangeListener { _, checked ->
+            val chosen = statusChips.firstOrNull { it.first.id == checked.firstOrNull() }?.second
+            if (chosen == statusFilter) return@setOnCheckedStateChangeListener
+            statusFilter = chosen
+            savedListPosition = null
+            render()
+            (binding.equipmentList.layoutManager as LinearLayoutManager).scrollToPositionWithOffset(0, 0)
+        }
+    }
+
+    /** Redesenha a tela a partir do que já chegou, da situação da leitura, da busca e do filtro. */
     private fun render() {
         val loaded = equipment.items
-        val visible = filterEquipment(loaded, header.search.text?.toString().orEmpty())
+        val searched = filterEquipment(loaded, header.search.text?.toString().orEmpty())
+        // Lista sem nenhuma situação vem de uma fonte que não a informa: não há o que filtrar.
+        val filterShown = loaded.any { it.overallStatus != null }
+        val visible = filterByStatus(searched, statusFilter.takeIf { filterShown })
+        renderStatusFilter(searched, filterShown)
         equipmentAdapter.show(visible)
         footerAdapter.show(listFooter(equipment, status))
         restoreListPosition()
@@ -130,12 +167,27 @@ class EquipmentActivity : PortalActivity() {
             failure != null -> failure.message
             status != LoadStatus.Complete || visible.isNotEmpty() -> null
             loaded.isEmpty() -> R.string.equipment_empty
-            else -> R.string.equipment_no_matches
+            searched.isEmpty() -> R.string.equipment_no_matches
+            else -> R.string.equipment_no_status_matches
         }
         header.loading.isVisible = status == LoadStatus.Loading && loaded.isEmpty()
         header.equipmentState.text = message?.let(::getString)
         header.equipmentState.isVisible = message != null
         header.retry.isVisible = failure?.retryable == true
+    }
+
+    /** As quantidades seguem a busca, como no portal web: cada uma diz o que o filtro vai mostrar. */
+    private fun renderStatusFilter(searched: List<Equipment>, shown: Boolean) {
+        header.statusFilterSection.isVisible = shown
+        if (!shown) return
+        val counts = countByStatus(searched)
+        statusChips.forEach { (chip, status) ->
+            val count = if (status == null) searched.size else counts[status] ?: 0
+            chip.text = getString(R.string.equipment_status_filter_option, getString(status?.label ?: R.string.equipment_status_all), count)
+            // Como no portal web, "Sem classificação" só aparece quando há equipamento nela.
+            if (status == OverallStatus.UNCLASSIFIED) chip.isVisible = count > 0 || statusFilter == status
+        }
+        header.statusFilterHint.isVisible = searched.any { it.overallStatus == null }
     }
 
     /** A posição salva pode estar numa página que ainda não chegou, então é tentada a cada uma. */
@@ -153,5 +205,6 @@ class EquipmentActivity : PortalActivity() {
     private companion object {
         const val STATE_SEARCH = "equipment_search"
         const val STATE_LIST_POSITION = "equipment_list_position"
+        const val STATE_STATUS_FILTER = "equipment_status_filter"
     }
 }

@@ -3,6 +3,8 @@ package br.ufpr.lab_mobile.service
 import br.ufpr.lab_mobile.model.Equipment
 import br.ufpr.lab_mobile.model.EquipmentDetail
 import br.ufpr.lab_mobile.model.EquipmentReport
+import br.ufpr.lab_mobile.model.EquipmentStatus
+import br.ufpr.lab_mobile.model.OverallStatus
 import br.ufpr.lab_mobile.model.filterEquipment
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
@@ -25,8 +27,10 @@ class EquipmentServiceTest {
         val service = service("""[
             {"id":"opaque-1","serialNumber":"SN-17","tag":"TR-A","type":null,"location":null,
              "equipmentTag":"TR-PLACA","company":"Empresa","identification":"unused","reportCount":3,"mostRecentReportDate":"2026-10-12"},
-            {"id":"opaque-2","serialNumber":null,"tag":"TR-B","type":"Transformador","location":"Local"},
-            {"id":"opaque-3","tag":"TR-C"}
+            {"id":"opaque-2","serialNumber":null,"tag":"TR-B","type":"Transformador","location":"Local",
+             "status":{"overall":"alerta","chromatography":{"conformity":"alerta","resultLabel":null},
+               "physicalChemical":null,"lastReportDate":"2026-10-12","updatedAt":"2026-12-01T10:00:00Z","sortKey":"k"}},
+            {"id":"opaque-3","tag":"TR-C","status":null}
         ]""") { request ->
             assertEquals("/api/equipments", request.url.encodedPath)
             assertEquals("page=1&pageSize=20", request.url.query)
@@ -35,8 +39,13 @@ class EquipmentServiceTest {
         val equipment = service.allEquipment()
         assertEquals(3, equipment.size)
         assertEquals(Equipment("opaque-1", "SN-17", "TR-A", null, null, "TR-PLACA"), equipment[0])
-        assertEquals(Equipment("opaque-2", null, "TR-B", "Transformador", "Local"), equipment[1])
+        assertEquals(
+            Equipment("opaque-2", null, "TR-B", "Transformador", "Local", status = EquipmentStatus("alerta")),
+            equipment[1],
+        )
+        assertEquals(OverallStatus.ALERT, equipment[1].overallStatus)
         assertEquals(Equipment("opaque-3", null, "TR-C", null, null), equipment[2])
+        assertNull("absent and null situation are the same", equipment[0].overallStatus)
     }
 
     @Test

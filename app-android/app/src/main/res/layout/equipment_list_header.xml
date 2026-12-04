@@ -52,6 +52,78 @@
             android:maxLines="3"
             android:saveEnabled="false" />
     </com.google.android.material.textfield.TextInputLayout>
+    <!-- Filtro pela situação, como no portal web. Some quando nenhum equipamento tem situação. -->
+    <LinearLayout
+        android:id="@+id/statusFilterSection"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:orientation="vertical"
+        android:visibility="gone">
+        <TextView
+            android:id="@+id/statusFilterLabel"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:fontFamily="@font/inter"
+            android:text="@string/equipment_status_filter_label"
+            android:textColor="@color/lactec_muted"
+            android:textSize="13sp" />
+        <com.google.android.material.chip.ChipGroup
+            android:id="@+id/statusFilter"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            app:checkedChip="@+id/statusAll"
+            app:selectionRequired="true"
+            app:singleSelection="true">
+            <com.google.android.material.chip.Chip
+                android:id="@+id/statusAll"
+                style="@style/Widget.Material3.Chip.Filter"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="@font/inter" />
+            <com.google.android.material.chip.Chip
+                android:id="@+id/statusNonCompliant"
+                style="@style/Widget.Material3.Chip.Filter"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="@font/inter" />
+            <com.google.android.material.chip.Chip
+                android:id="@+id/statusAlert"
+                style="@style/Widget.Material3.Chip.Filter"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="@font/inter" />
+            <com.google.android.material.chip.Chip
+                android:id="@+id/statusNormal"
+                style="@style/Widget.Material3.Chip.Filter"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="@font/inter" />
+            <com.google.android.material.chip.Chip
+                android:id="@+id/statusNoReport"
+                style="@style/Widget.Material3.Chip.Filter"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="@font/inter" />
+            <com.google.android.material.chip.Chip
+                android:id="@+id/statusUnclassified"
+                style="@style/Widget.Material3.Chip.Filter"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="@font/inter" />
+        </com.google.android.material.chip.ChipGroup>
+        <TextView
+            android:id="@+id/statusFilterHint"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:fontFamily="@font/inter"
+            android:text="@string/equipment_status_filter_hint"
+            android:textColor="@color/lactec_muted"
+            android:textSize="12sp"
+            android:visibility="gone" />
+    </LinearLayout>
     <ProgressBar
         android:id="@+id/loading"
         android:layout_width="48dp"
