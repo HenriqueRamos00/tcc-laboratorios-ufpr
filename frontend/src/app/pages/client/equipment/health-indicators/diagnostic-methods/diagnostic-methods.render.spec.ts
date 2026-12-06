@@ -1,3 +1,5 @@
+import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { of } from 'rxjs';
@@ -15,7 +17,7 @@ import { HealthIndicatorsComponent } from '../health-indicators.component';
 // sobre o serviço ou sobre uma figura isolada, e nenhum deles percorre o caminho
 // que o cliente percorre. Aconteceu nesta integração, e só apareceu porque a tela
 // foi renderizada: a aba de gases abre na sub-aba de critérios, e sem o clique em
-// "Métodos de Diagnóstico" o painel não existe no DOM.
+// "Métodos de diagnóstico" o painel não existe no DOM.
 //
 // Este caso entra pela tela, com gás medido de verdade, e confere que as seis
 // figuras saem desenhadas.
@@ -31,6 +33,8 @@ describe('Aba de métodos de diagnóstico, com o gás medido da amostra real', (
       imports: [HealthIndicatorsComponent],
       providers: [
         provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
         { provide: HealthService, useValue: { equipmentIndicators: () => of(indicadores) } },
       ],
     });

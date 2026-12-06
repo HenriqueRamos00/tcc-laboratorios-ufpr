@@ -1,6 +1,6 @@
 using Portal.Application.Paging;
 using Portal.Application.Quotes;
-using Portal.Domain.Pipeline;
+using Portal.Application.Quotes.Exceptions;
 using Portal.Domain.Quotes;
 
 using Xunit;
@@ -56,13 +56,49 @@ public sealed class ClientDecisionRecordingTests
     }
 
     [Fact]
-    public async Task PedidoBackendLabNaoPodeSerGravadoPeloFluxoLactec()
+    public async Task PedidoEncaminhadoNaoPodeSerGravadoPeloFluxoLactec()
     {
         InMemoryClientDecisionRepository store = new();
         ClientDecisionRecording recording = new(new OneQuote(QuoteAt("Negociação")), store, TimeProvider.System);
 
         await Assert.ThrowsAsync<ArgumentException>(() => recording.RecordAsync(
-            "quote-3", new BackendLabClientDecisionRequest(ClientDecisionKind.Acceptance), CancellationToken.None));
+            "quote-3", new ForwardedClientDecisionRequest(ClientDecisionKind.Acceptance), CancellationToken.None));
+
+        Assert.Empty(store.Recorded);
+    }
+
+    [Fact]
+    public async Task TermoForaDosLimitesDoNegocioNaoChegaAoArmazenamento()
+    {
+        InMemoryClientDecisionRepository store = new();
+        ClientDecisionRecording recording = new(new OneQuote(QuoteAt("Negociação")), store, TimeProvider.System);
+        AcceptanceTerms oneInvoiceEmail = new(
+            new BillingAddress("Empresa", "12345678901234", "", "Rua", "Curitiba", "PR", "Centro",
+                "80000000", "Contato", "41999999999", ["fiscal@empresa.test"]),
+            new AcceptanceApproval("Solicitante", "Responsável", "Cargo", "Setor", new DateOnly(2026, 11, 20),
+                false, ""));
+
+        ClientDecisionRequestRejectedException rejected =
+            await Assert.ThrowsAsync<ClientDecisionRequestRejectedException>(() => recording.RecordAsync(
+                "quote-3",
+                new LactecClientDecisionRequest(ClientDecisionKind.Acceptance, Author, Terms: oneInvoiceEmail),
+                CancellationToken.None));
+
+        Assert.Contains("billing.invoiceEmails", rejected.Message, StringComparison.Ordinal);
+
+        Assert.Empty(store.Recorded);
+    }
+
+    [Fact]
+    public async Task JustificativaAcimaDoLimiteDoNegocioNaoChegaAoArmazenamento()
+    {
+        InMemoryClientDecisionRepository store = new();
+        ClientDecisionRecording recording = new(new OneQuote(QuoteAt("Negociação")), store, TimeProvider.System);
+
+        await Assert.ThrowsAsync<ClientDecisionRequestRejectedException>(() => recording.RecordAsync(
+            "quote-3",
+            new LactecClientDecisionRequest(ClientDecisionKind.Rejection, Author, Justification: new string('a', ClientDecisionLimits.Justification + 1)),
+            CancellationToken.None));
 
         Assert.Empty(store.Recorded);
     }

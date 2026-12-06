@@ -6,7 +6,7 @@
   />
 
   <h2 class="font-display tracking-display mt-5 text-xl font-semibold text-lactec-primary-deep md:text-2xl">
-    Detalhes do Orçamento: {{ data.name }}
+    Detalhes do orçamento: {{ data.name }}
   </h2>
 
   <section class="mt-4 rounded-lactec-panel border border-lactec-line bg-lactec-paper p-6">
@@ -27,7 +27,13 @@
 
     <div data-tour="orcamento-proposta" class="mt-4">
       @if (proposalAvailable()) {
-        <app-proposal-viewer [quoteId]="id()" [fileName]="proposalFileName()" />
+        <app-pdf-viewer
+          title="Proposta comercial"
+          loadingLabel="Carregando a proposta…"
+          errorTitle="Não foi possível abrir a proposta agora"
+          [source]="proposalDocument()"
+          [fileName]="proposalFileName()"
+        />
       } @else {
         <app-empty-state
           icon="hourglass_empty"
@@ -60,7 +66,7 @@
             [disabled]="sending()"
             (click)="recusar()"
           >
-            Recusar Orçamento
+            Recusar orçamento
           </button>
           <button
             type="button"
@@ -70,7 +76,7 @@
             [disabled]="sending()"
             (click)="aceitar()"
           >
-            Aceitar Orçamento
+            Aceitar orçamento
           </button>
         </div>
       }
@@ -131,7 +137,7 @@
       <app-skeleton class="my-0.5 h-4 w-full" />
       <app-skeleton class="my-0.5 h-4 w-2/3" />
 
-      <app-proposal-skeleton class="mt-4" />
+      <app-pdf-skeleton class="mt-4" />
 
       <div class="mt-6 flex flex-col gap-3 sm:flex-row sm:justify-end">
         <app-skeleton class="h-11 w-full sm:w-36" shape="block" />

@@ -4,6 +4,9 @@ using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 using Portal.Adapters.AutoLab;
 using Portal.Adapters.CompanyRecords;
@@ -15,9 +18,9 @@ namespace Portal.Tests.AutoLab;
 
 internal sealed class AutoLabTestDatabase : IDisposable
 {
-    private const string Schema = """
-        ATTACH DATABASE ':memory:' AS dbo;
+    private const string ConnectionString = "Data Source=:memory:;Pooling=False";
 
+    private const string Schema = """
         CREATE TABLE dbo.vwDadosEnsaios (
             Identificacao TEXT COLLATE Latin1_General_CI_AS NULL,
             ProtocoloLactec TEXT COLLATE Latin1_General_CI_AS NULL,
@@ -120,23 +123,20 @@ internal sealed class AutoLabTestDatabase : IDisposable
 
     private static readonly string[] BinaryColumns = ["Content", "PdfLiberado"];
 
+    private readonly string _attachment =
+        $"ATTACH DATABASE 'file:autolab-{Guid.NewGuid():N}?mode=memory&cache=shared' AS dbo";
+
     private readonly SqliteConnection _connection;
+    private volatile bool _disposed;
     private readonly Dictionary<string, Guid> _clients = new(StringComparer.Ordinal);
     private readonly Dictionary<(string Company, string QuoteCode), Guid> _requests = [];
     private readonly HashSet<(string Protocol, string Company)> _linkedProtocols = [];
 
     public AutoLabTestDatabase()
     {
-        _connection = new SqliteConnection("Data Source=:memory:");
+        _connection = new SqliteConnection(ConnectionString);
         _connection.Open();
-        _connection.CreateCollation(
-            AutoLabQueries.OrdinalCollation,
-            (left, right) => string.CompareOrdinal(left, right));
-
-        _connection.CreateCollation(
-            AutoLabQueries.CaseInsensitiveCollation,
-            (left, right) => string.Compare(
-                left.TrimEnd(' '), right.TrimEnd(' '), StringComparison.OrdinalIgnoreCase));
+        Prepare(_connection);
 
         using SqliteCommand command = _connection.CreateCommand();
         command.CommandText = Schema;
@@ -178,9 +178,9 @@ internal sealed class AutoLabTestDatabase : IDisposable
     public void Configure(DbContextOptionsBuilder options)
     {
         options
-            .UseSqlite(_connection)
+            .UseSqlite(ConnectionString)
             .UseQueryTrackingBehavior(QueryTrackingBehavior.NoTracking)
-            .AddInterceptors(new CommandRecorder(Commands));
+            .AddInterceptors(new PreparedConnections(Prepare), new CommandRecorder(Commands));
     }
 
     public AutoLabCompanyRecordsSource CompanyRecords(AutoLabDbContext context, AutoLabQueryLimits? limits = null)
@@ -196,12 +196,21 @@ internal sealed class AutoLabTestDatabase : IDisposable
         return new AutoLabLabTestRepository(context, CompanyRecords(context, limits), limits);
     }
 
-    public AutoLabReportIssueRepository ReportIssues(AutoLabDbContext? context = null, AutoLabQueryLimits? limits = null)
+    public AutoLabReportIssueRepository ReportIssues(
+        AutoLabDbContext? context = null,
+        AutoLabQueryLimits? limits = null,
+        IMemoryCache? findings = null,
+        ILogger<AutoLabReportIssueRepository>? logger = null)
     {
         context ??= NewContext();
         limits ??= new AutoLabQueryLimits();
 
-        return new AutoLabReportIssueRepository(context, CompanyRecords(context, limits), limits);
+        return new AutoLabReportIssueRepository(
+            context,
+            CompanyRecords(context, limits),
+            limits,
+            findings ?? new MemoryCache(new MemoryCacheOptions()),
+            logger ?? NullLogger<AutoLabReportIssueRepository>.Instance);
     }
 
     public AutoLabSituaProcessRepository Progress(AutoLabDbContext? context = null, AutoLabQueryLimits? limits = null)
@@ -287,7 +296,8 @@ internal sealed class AutoLabTestDatabase : IDisposable
         DateTime analysisEnd,
         string identification = "LACTEC-00001/2026",
         string name = "Hidrogênio",
-        string? result = "60")
+        string? result = "60",
+        DateTime? issued = null)
     {
         Insert(
             "dbo.vwDadosEnsaios",
@@ -297,7 +307,7 @@ internal sealed class AutoLabTestDatabase : IDisposable
             ("Name", name),
             ("Resultado", result),
             ("EmpresaTrafo", company),
-            ("DataEmissao", analysisEnd.AddDays(1)),
+            ("DataEmissao", issued ?? analysisEnd.AddDays(1)),
             ("DataFinalAnalise", analysisEnd));
     }
 
@@ -308,9 +318,10 @@ internal sealed class AutoLabTestDatabase : IDisposable
         DateTime analysisEnd,
         string identification = "LACTEC-00001/2026",
         string name = "Hidrogênio",
-        string? result = "60")
+        string? result = "60",
+        DateTime? issued = null)
     {
-        AddUnlinkedTestRow(protocol, serialNumber, company, analysisEnd, identification, name, result);
+        AddUnlinkedTestRow(protocol, serialNumber, company, analysisEnd, identification, name, result, issued);
 
         if (_linkedProtocols.Add((protocol, company))) AddSample(RequestOf(company), protocol);
     }
@@ -359,7 +370,9 @@ internal sealed class AutoLabTestDatabase : IDisposable
         DateTime? published = null,
         string? company = TestCompanies.Energy,
         string? quoteCode = null,
-        bool listed = false)
+        bool listed = false,
+        string? laboratory = "Óleos",
+        string? situation = "Publicado")
     {
         Guid oid = Guid.NewGuid();
         Guid? request = company is null ? null : RequestOf(company, quoteCode);
@@ -371,11 +384,11 @@ internal sealed class AutoLabTestDatabase : IDisposable
                 ("Oid", Text(oid)),
                 ("OrcamentoCRM", quoteCode),
                 ("IDAmostra", "AM-0001"),
-                ("Nome", "Óleos"),
+                ("Nome", laboratory),
                 ("PdfAssinado", signedPdf is null ? null : Text(signedPdf.Value)),
                 ("ClienteSolicitante", company),
                 ("Identificacao", identification),
-                ("SituacaoRelatorio", "Publicado"),
+                ("SituacaoRelatorio", situation),
                 ("DataEmissao", published),
                 ("DataPublicacao", published));
 
@@ -429,6 +442,7 @@ internal sealed class AutoLabTestDatabase : IDisposable
 
     public void Dispose()
     {
+        _disposed = true;
         _connection.Dispose();
     }
 
@@ -445,6 +459,24 @@ internal sealed class AutoLabTestDatabase : IDisposable
             JsonValueKind.String when BinaryColumns.Contains(column.Name) => Convert.FromBase64String(value.GetString()!),
             _ => value.GetString()
         };
+    }
+
+    private void Prepare(SqliteConnection connection)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+
+        connection.CreateCollation(
+            AutoLabQueries.OrdinalCollation,
+            (left, right) => string.CompareOrdinal(left, right));
+
+        connection.CreateCollation(
+            AutoLabQueries.CaseInsensitiveCollation,
+            (left, right) => string.Compare(
+                left.TrimEnd(' '), right.TrimEnd(' '), StringComparison.OrdinalIgnoreCase));
+
+        using SqliteCommand attach = connection.CreateCommand();
+        attach.CommandText = _attachment;
+        attach.ExecuteNonQuery();
     }
 
     private static string Text(Guid value)
@@ -466,6 +498,23 @@ internal sealed class AutoLabTestDatabase : IDisposable
         command.ExecuteNonQuery();
     }
 
+    private sealed class PreparedConnections(Action<SqliteConnection> prepare) : DbConnectionInterceptor
+    {
+        public override void ConnectionOpened(DbConnection connection, ConnectionEndEventData eventData)
+        {
+            prepare((SqliteConnection)connection);
+        }
+
+        public override Task ConnectionOpenedAsync(
+            DbConnection connection,
+            ConnectionEndEventData eventData,
+            CancellationToken cancellationToken = default)
+        {
+            prepare((SqliteConnection)connection);
+            return Task.CompletedTask;
+        }
+    }
+
     private sealed class CommandRecorder : DbCommandInterceptor
     {
         private readonly List<string> _commands;
@@ -480,7 +529,7 @@ internal sealed class AutoLabTestDatabase : IDisposable
             CommandEventData eventData,
             InterceptionResult<DbDataReader> result)
         {
-            _commands.Add(command.CommandText);
+            Record(command);
             return result;
         }
 
@@ -490,8 +539,13 @@ internal sealed class AutoLabTestDatabase : IDisposable
             InterceptionResult<DbDataReader> result,
             CancellationToken cancellationToken = default)
         {
-            _commands.Add(command.CommandText);
+            Record(command);
             return ValueTask.FromResult(result);
+        }
+
+        private void Record(DbCommand command)
+        {
+            lock (_commands) _commands.Add(command.CommandText);
         }
     }
 }

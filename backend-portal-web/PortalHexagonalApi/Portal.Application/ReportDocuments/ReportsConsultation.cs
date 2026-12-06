@@ -15,6 +15,7 @@ public sealed class ReportsConsultation : IForConsultingReports
     public Task<Page<LabReport>> ListReportsAsync(
         CompanyScope scope,
         string? quoteCode,
+        string? laboratory,
         PageRequest page,
         CancellationToken cancellationToken)
     {
@@ -24,8 +25,18 @@ public sealed class ReportsConsultation : IForConsultingReports
         return _reportIssues.ListReportsAsync(
             scope,
             string.IsNullOrWhiteSpace(quoteCode) ? null : quoteCode.Trim(),
+            LaboratoryName.Stated(laboratory),
             page,
             cancellationToken);
+    }
+
+    public Task<IReadOnlyList<string>> ListLaboratoriesAsync(
+        CompanyScope scope,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+
+        return _reportIssues.ListLaboratoriesAsync(scope, cancellationToken);
     }
 
     public Task<SignedReportDocument?> GetSignedDocumentAsync(

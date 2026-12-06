@@ -1,8 +1,8 @@
 @if (equipment(); as data) {
   <app-page-header
-    title="Detalhes do Equipamento"
+    title="Detalhes do equipamento"
     [breadcrumbs]="[
-      { label: 'Listagem de Equipamentos', route: '/cliente/equipamentos' },
+      { label: 'Equipamentos', route: '/cliente/equipamentos' },
       { label: data.tag },
     ]"
   >
@@ -13,7 +13,7 @@
       class="inline-flex items-center gap-2 rounded-lg bg-lactec-primary px-4 py-2 text-sm
              font-semibold text-lactec-on-primary hover:bg-lactec-primary-strong"
     >
-      Ver Indicadores de Saúde
+      Ver indicadores de saúde
       <mat-icon class="icone-16" aria-hidden="true">arrow_forward</mat-icon>
     </a>
   </app-page-header>
@@ -54,7 +54,7 @@
   </section>
 
   <section class="mt-6">
-    <h2 class="font-display tracking-display m-0 text-xl font-semibold text-lactec-ink">Histórico de Relatórios</h2>
+    <h2 class="font-display tracking-display m-0 text-xl font-semibold text-lactec-ink">Histórico de relatórios</h2>
 
     <app-data-table
       data-tour="equipamento-historico"
@@ -91,9 +91,26 @@
               [class.justify-center]="compact"
               [class.text-sm]="compact"
             >
-              Ver Indicadores
+              Ver indicadores
             </a>
           }
+          <button
+            type="button"
+            data-tour="equipamento-historico-visualizar"
+            class="inline-flex items-center gap-1 rounded-lg border border-lactec-line
+                   px-3 py-2 text-xs font-semibold text-lactec-ink hover:bg-lactec-surface
+                   disabled:opacity-40"
+            [class.h-11]="compact"
+            [class.w-full]="compact"
+            [class.justify-center]="compact"
+            [class.text-sm]="compact"
+            [disabled]="!row.hasFile"
+            [attr.aria-label]="'Visualizar o relatório de ' + row.analysisType + ' de ' + row.date"
+            (click)="view(row)"
+          >
+            <mat-icon class="icone-16" aria-hidden="true">visibility</mat-icon>
+            Visualizar
+          </button>
           <button
             type="button"
             data-tour="equipamento-historico-download"

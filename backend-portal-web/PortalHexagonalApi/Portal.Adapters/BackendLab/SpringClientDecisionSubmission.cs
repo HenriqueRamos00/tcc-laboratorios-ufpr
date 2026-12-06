@@ -18,7 +18,7 @@ public sealed class SpringClientDecisionSubmission(HttpClient httpClient) : ICli
 
     public async Task<ClientDecisionOutcome> SubmitAsync(
         string quoteId,
-        BackendLabClientDecisionRequest request,
+        ForwardedClientDecisionRequest request,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -65,7 +65,7 @@ public sealed class SpringClientDecisionSubmission(HttpClient httpClient) : ICli
         return ClientDecisionOutcome.Recorded;
     }
 
-    private static HttpRequestMessage CreateRequest(string quoteId, BackendLabClientDecisionRequest request)
+    private static HttpRequestMessage CreateRequest(string quoteId, ForwardedClientDecisionRequest request)
     {
         string escapedId = Uri.EscapeDataString(quoteId);
 
@@ -82,12 +82,6 @@ public sealed class SpringClientDecisionSubmission(HttpClient httpClient) : ICli
 
     private static HttpRequestMessage RejectionRequest(string quoteId, string? justification)
     {
-        if (justification?.Length > FieldLimits.Justification)
-        {
-            throw new ClientDecisionRequestRejectedException(
-                $"A justificativa da recusa aceita até {FieldLimits.Justification} caracteres.");
-        }
-
         return new HttpRequestMessage(HttpMethod.Post, $"api/client/quotes/{quoteId}/rejection")
         {
             Content = JsonContent.Create(new { justification }, options: JsonOptions)

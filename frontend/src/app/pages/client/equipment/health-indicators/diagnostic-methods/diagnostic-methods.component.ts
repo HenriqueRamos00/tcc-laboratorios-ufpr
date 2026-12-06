@@ -1,9 +1,11 @@
-import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 
 import { DuvalPentagonComponent } from '@shared/components/duval-pentagon/duval-pentagon.component';
 import { GasRatioTableComponent } from '@shared/components/gas-ratio-table/gas-ratio-table.component';
 import { Iec60599FaultCodesComponent } from '@shared/components/iec-60599-fault-codes/iec-60599-fault-codes.component';
 import { IeeeC57104ChartComponent } from '@shared/components/ieee-c57104-chart/ieee-c57104-chart.component';
+import { InfoNoticeComponent } from '@shared/components/info-notice/info-notice.component';
+import { MultiSelectComponent } from '@shared/components/multi-select/multi-select.component';
 import { Nbr7274ChartComponent } from '@shared/components/nbr-7274-chart/nbr-7274-chart.component';
 import { DuvalTriangleComponent } from '@shared/components/duval-triangle/duval-triangle.component';
 import { ZoomLensComponent } from '@shared/components/zoom-lens/zoom-lens.component';
@@ -11,11 +13,17 @@ import { ZoomLensComponent } from '@shared/components/zoom-lens/zoom-lens.compon
 import { NumeroPipe } from '@shared/pipes/numero.pipe';
 
 import {
+  conclusionsOfShownMethods,
+  DIAGNOSTIC_METHOD_OPTIONS,
+  type DiagnosticMethodKey,
+} from '@/app/model/diagnostic-method-choice';
+import {
   NOT_ASSESSED_LABEL,
-  type DiagnosisBlock,
+  type DiagnosisOutcome,
   type GasRatioReading,
   type RatioMethodReading,
 } from '@/app/model/health';
+import { DiagnosticMethodChoiceService } from '@/app/services/diagnostic-method-choice.service';
 
 // Coleta não realizada não é zero nem "não detectado": é lacuna, e o laudo
 // impresso marca a lacuna com um hífen.
@@ -92,6 +100,8 @@ function ratioOutcomeText(ratio: GasRatioReading): string {
     GasRatioTableComponent,
     Iec60599FaultCodesComponent,
     IeeeC57104ChartComponent,
+    InfoNoticeComponent,
+    MultiSelectComponent,
     Nbr7274ChartComponent,
     ZoomLensComponent,
   ],
@@ -100,22 +110,50 @@ function ratioOutcomeText(ratio: GasRatioReading): string {
   host: { class: 'block' },
 })
 export class DiagnosticMethodsComponent {
-  readonly diagnosis = input.required<DiagnosisBlock | null>();
+  readonly diagnosis = input.required<DiagnosisOutcome | null>();
+
+  private readonly choice = inject(DiagnosticMethodChoiceService);
+
+  protected readonly methodOptions = DIAGNOSTIC_METHOD_OPTIONS;
+
+  protected readonly selectedMethods = this.choice.selected;
+
+  protected readonly shownConclusions = computed(() =>
+    conclusionsOfShownMethods(this.applied()?.conclusions ?? [], this.choice.shown()),
+  );
+
+  protected readonly applied = computed(() => {
+    const outcome = this.diagnosis();
+    return outcome?.kind === 'applied' ? outcome : null;
+  });
+
+  protected readonly withheld = computed(() => {
+    const outcome = this.diagnosis();
+    return outcome?.kind === 'withheld' ? outcome : null;
+  });
 
   protected readonly notAssessedLabel = NOT_ASSESSED_LABEL;
+
+  protected shows(method: DiagnosticMethodKey): boolean {
+    return this.choice.shown().has(method);
+  }
+
+  protected chooseMethods(methods: readonly DiagnosticMethodKey[]): void {
+    this.choice.choose(methods);
+  }
 
 
   /** Percentual de cada gás do pentágono, já no formato que o cliente lê. */
   protected readonly pentagonPercentages = computed(() =>
-    (this.diagnosis()?.pentagon.percentages ?? []).map((item) => ({
+    (this.applied()?.pentagon.percentages ?? []).map((item) => ({
       gas: item.gas,
       text: item.percentage === null ? NOT_PERFORMED_MARK : `${percentText(item.percentage)} %`,
     })),
   );
 
-  protected readonly iecRatios = computed(() => ratioRows(this.diagnosis()?.iec60599));
+  protected readonly iecRatios = computed(() => ratioRows(this.applied()?.iec60599));
 
-  protected readonly rogersRatios = computed(() => ratioRows(this.diagnosis()?.rogers));
+  protected readonly rogersRatios = computed(() => ratioRows(this.applied()?.rogers));
 
   // Escala e passo saem de um derivado só: traçado, marcadores e linhas de
   // referência precisam dividir o mesmo eixo, senão a linha e o limiar ficam em

@@ -42,3 +42,43 @@ describe('PaginationComponent, alvos da ajuda guiada', () => {
     ]);
   });
 });
+
+function pages(page: number, total: number) {
+  const fixture = TestBed.createComponent(PaginationComponent);
+  fixture.componentRef.setInput('page', page);
+  fixture.componentRef.setInput('pageSize', 10);
+  fixture.componentRef.setInput('total', total);
+  fixture.detectChanges();
+  const buttons = Array.from(
+    (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>('button[aria-label^="Página"]'),
+  );
+  return { fixture, buttons, numbers: buttons.map((button) => Number(button.textContent?.trim())) };
+}
+
+describe('PaginationComponent, janela de páginas', () => {
+  it('na primeira página mostra ela e as quatro seguintes', () => {
+    expect(pages(1, 200).numbers).toEqual([1, 2, 3, 4, 5]);
+  });
+
+  it('no meio mostra as duas anteriores e as duas posteriores', () => {
+    expect(pages(7, 200).numbers).toEqual([5, 6, 7, 8, 9]);
+  });
+
+  it('perto do fim encosta na última página', () => {
+    expect(pages(19, 200).numbers).toEqual([16, 17, 18, 19, 20]);
+  });
+
+  it('com poucas páginas mostra só as que existem', () => {
+    expect(pages(2, 25).numbers).toEqual([1, 2, 3]);
+  });
+
+  it('marca a página atual e leva à página clicada', () => {
+    const { fixture, buttons } = pages(3, 200);
+    const chosen: number[] = [];
+    fixture.componentInstance.pageChange.subscribe((page) => chosen.push(page));
+
+    expect(buttons.find((button) => button.getAttribute('aria-current') === 'page')?.textContent?.trim()).toBe('3');
+    buttons.find((button) => button.textContent?.trim() === '5')?.click();
+    expect(chosen).toEqual([5]);
+  });
+});

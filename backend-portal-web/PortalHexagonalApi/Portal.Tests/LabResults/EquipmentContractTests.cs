@@ -31,7 +31,7 @@ public sealed class EquipmentContractTests : IClassFixture<RunningPortal>
         Assert.All(list, equipment => Assert.Equal(
             ["company", "equipmentTag", "id", "identification", "location",
              "mostRecentReportDate", "nameplateKnown", "reportCount", "serialNumber",
-             "tag", "type"],
+             "status", "tag", "type"],
             equipment!.AsObject().Select(pair => pair.Key).Order()));
     }
 
@@ -244,7 +244,7 @@ public sealed class EquipmentContractTests : IClassFixture<RunningPortal>
     {
         JsonArray list = await ListAsync();
 
-        JsonNode withHistory = list.Single(equipment => (string?)equipment!["tag"] == "571289");
+        JsonNode withHistory = list.OfType<JsonNode>().Single(equipment => (string?)equipment["tag"] == "571289");
 
         Assert.Equal(4, (int?)withHistory["reportCount"]);
 
@@ -289,7 +289,7 @@ public sealed class EquipmentContractTests : IClassFixture<RunningPortal>
     public async Task AReportIdentifierOpensTheSelectedAnalysis()
     {
         JsonArray list = await ListAsync();
-        string equipment = (string?)list.Single(item => (string?)item!["tag"] == "571289")["id"]!;
+        string equipment = list.OfType<JsonNode>().Single(item => (string?)item["tag"] == "571289")["id"]!.GetValue<string>();
 
         HttpResponseMessage reportsResponse = await _portal.CreateClient()
             .GetAsync($"/api/equipments/{equipment}/reports");
@@ -316,7 +316,7 @@ public sealed class EquipmentContractTests : IClassFixture<RunningPortal>
     public async Task TheAnalysisTypeAndStatusTravelAsTextTheScreenRecognizes()
     {
         JsonArray list = await ListAsync();
-        string equipment = (string?)list.Single(item => (string?)item!["tag"] == "571289")["id"]!;
+        string equipment = list.OfType<JsonNode>().Single(item => (string?)item["tag"] == "571289")["id"]!.GetValue<string>();
 
         HttpResponseMessage response = await _portal.CreateClient()
             .GetAsync($"/api/equipments/{equipment}/reports");

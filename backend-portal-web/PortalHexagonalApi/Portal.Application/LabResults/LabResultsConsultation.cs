@@ -1,6 +1,7 @@
 using Portal.Application.Nameplate;
 using Portal.Application.Paging;
 using Portal.Application.ReportDocuments;
+using Portal.Application.ReportProjection;
 using Portal.Application.Visibility;
 using Portal.Domain.LabResults;
 using Portal.Domain.Nameplate;
@@ -17,21 +18,26 @@ public sealed class LabResultsConsultation : IForConsultingLabResults
 {
     public const int MaxAnalysesPerEquipment = 100;
 
+    public const int MaxReportsRead = 24;
+
     private static readonly PageRequest MostRecentAnalysisOnly = new(1, 1);
     private static readonly PageRequest MostRecentAnalysesOfEquipment = new(1, MaxAnalysesPerEquipment);
 
     private readonly ILabTestRepository _labTestRepository;
     private readonly IEquipmentNameplateRepository _equipmentNameplateRepository;
     private readonly IReportIssueRepository _reportIssues;
+    private readonly EquipmentProjection _projection;
 
     public LabResultsConsultation(
         ILabTestRepository labTestRepository,
         IEquipmentNameplateRepository equipmentNameplateRepository,
-        IReportIssueRepository reportIssues)
+        IReportIssueRepository reportIssues,
+        EquipmentProjection projection)
     {
         _labTestRepository = labTestRepository;
         _equipmentNameplateRepository = equipmentNameplateRepository;
         _reportIssues = reportIssues;
+        _projection = projection;
     }
 
     /// <summary>
@@ -150,17 +156,32 @@ public sealed class LabResultsConsultation : IForConsultingLabResults
             : await _equipmentNameplateRepository.GetNameplateOfAsync(
                 analyses[0].SerialNumber!, cancellationToken);
 
-        string? physicalChemicalIdentification = (selected
-            ?? analyses.FirstOrDefault(analysis => analysis.HasPhysicalChemicalProperty))?.Identification;
-        string? gasIdentification = (selected
-            ?? analyses.FirstOrDefault(analysis => analysis.HasDissolvedGas))?.Identification;
+        IReadOnlyList<SampleAnalysis> shown = selected is null || analyses.Contains(selected)
+            ? analyses
+            : [.. analyses, selected];
 
-        ReportIssue? physicalChemicalReport = await CurrentIssueOfAsync(
-            query.Scope, physicalChemicalIdentification, cancellationToken);
-        ReportIssue? gasReport = string.Equals(
-                gasIdentification, physicalChemicalIdentification, StringComparison.Ordinal)
-            ? physicalChemicalReport
-            : await CurrentIssueOfAsync(query.Scope, gasIdentification, cancellationToken);
+        IReadOnlyList<ProtocolReport> issued = await _labTestRepository.GetReportsOfProtocolsAsync(
+            query.Scope,
+            [.. shown.Select(analysis => analysis.ProtocoloLactec).OfType<string>()],
+            cancellationToken);
+
+        IReadOnlyList<ReportsOfAnalysis> reports = await ReportsOfAsync(
+            query.Scope,
+            ProjectedEquipment.From(
+                TestedEquipment.Gather(analyses)[0], nameplate, recentAnalyses.TotalCount, issued),
+            shown,
+            selected,
+            issued,
+            cancellationToken);
+
+        IReadOnlyList<ListedConclusion> physicalChemicalReports = ConclusionsOf(
+            reports.Where(report => report.Analysis.HasPhysicalChemicalProperty),
+            reading => reading.PhysicalChemical,
+            selected);
+        IReadOnlyList<ListedConclusion> gasReports = ConclusionsOf(
+            reports.Where(report => report.Analysis.HasDissolvedGas),
+            reading => reading.Chromatography,
+            selected);
 
         return new SampleHealthIndicators(
             analyses[0].SerialNumber,
@@ -176,20 +197,121 @@ public sealed class LabResultsConsultation : IForConsultingLabResults
             [.. analyses.SelectMany(analysis => analysis.CheckTotalizers())])
         {
             NominalVoltage = nameplate?.Voltage,
-            PhysicalChemicalReport = physicalChemicalReport,
-            GasReport = gasReport
+            Oil = InsulatingOil.Recognize(nameplate?.OilType),
+            PhysicalChemicalReports = [.. physicalChemicalReports.Select(listed => listed.Conclusion)],
+            GasReports = [.. gasReports.Select(listed => listed.Conclusion)],
+            PhysicalChemicalResult = CurrentOf(physicalChemicalReports)?.ResultLabel,
+            PhysicalChemicalConformity = CurrentOf(physicalChemicalReports)?.Conformity,
+            GasResult = CurrentOf(gasReports)?.ResultLabel,
+            GasConformity = CurrentOf(gasReports)?.Conformity
         };
     }
 
-    private async Task<ReportIssue?> CurrentIssueOfAsync(
+    private async Task<IReadOnlyList<ReportsOfAnalysis>> ReportsOfAsync(
         CompanyScope scope,
-        string? identification,
+        ProjectedEquipment equipment,
+        IReadOnlyList<SampleAnalysis> analyses,
+        SampleAnalysis? selected,
+        IReadOnlyList<ProtocolReport> issued,
         CancellationToken cancellationToken)
     {
-        return identification is null
-            ? null
-            : await _reportIssues.GetCurrentIssueOfAsync(scope, identification, cancellationToken);
+        ILookup<string, ProtocolReport> issuedOfProtocol = issued
+            .ToLookup(report => report.ProtocoloLactec, StringComparer.Ordinal);
+
+        List<(SampleAnalysis Analysis, List<ProtocolReport> Reports)> byAnalysis = [.. analyses
+            .Select(analysis => (analysis, ReportsOf(analysis, issuedOfProtocol)))];
+
+        List<string> asked = [.. byAnalysis
+            .SelectMany(ofAnalysis => ofAnalysis.Reports)
+            .Select(report => report.Identification)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Take(MaxReportsRead)];
+
+        if (selected is not null)
+            asked = [.. asked
+                .Concat(byAnalysis
+                    .Where(ofAnalysis => ReferenceEquals(ofAnalysis.Analysis, selected))
+                    .SelectMany(ofAnalysis => ofAnalysis.Reports)
+                    .Select(report => report.Identification))
+                .Distinct(StringComparer.OrdinalIgnoreCase)];
+
+        IReadOnlyList<ReportReading> readings = (await _projection.ReadAsync(
+            scope,
+            equipment,
+            asked,
+            TimeSpan.Zero,
+            cancellationToken)).Readings;
+
+        return [.. byAnalysis
+            .Select(ofAnalysis => new ReportsOfAnalysis(
+                ofAnalysis.Analysis,
+                [.. ofAnalysis.Reports
+                    .Where(report => asked.Contains(report.Identification, StringComparer.OrdinalIgnoreCase))
+                    .Select(report => new ReadReport(
+                        report.Identification,
+                        report.IssueDate,
+                        readings.FirstOrDefault(reading => string.Equals(
+                            reading.Identification, report.Identification, StringComparison.OrdinalIgnoreCase))))]))
+            .Where(ofAnalysis => ofAnalysis.Reports.Count > 0)];
     }
+
+    private static List<ProtocolReport> ReportsOf(
+        SampleAnalysis analysis,
+        ILookup<string, ProtocolReport> issuedOfProtocol)
+    {
+        ProtocolReport ofTheAnalysis = new(
+            analysis.ProtocoloLactec ?? string.Empty, analysis.Identification, analysis.IssueDate);
+
+        return [ofTheAnalysis, .. ProtocolReport
+            .FromMostRecent(issuedOfProtocol[ofTheAnalysis.ProtocoloLactec])
+            .Where(report => !string.Equals(
+                report.Identification, analysis.Identification, StringComparison.OrdinalIgnoreCase))
+            .DistinctBy(report => report.Identification, StringComparer.OrdinalIgnoreCase)];
+    }
+
+    private static IReadOnlyList<ListedConclusion> ConclusionsOf(
+        IEnumerable<ReportsOfAnalysis> reports,
+        Func<ReportReading, ReportSection?> sectionOf,
+        SampleAnalysis? selected)
+    {
+        return [.. reports
+            .SelectMany(ofAnalysis =>
+            {
+                List<ReadReport> withTheSection = [.. ofAnalysis.Reports
+                    .Where(report => report.Reading is not null && sectionOf(report.Reading) is not null)];
+
+                return (withTheSection.Count == 0 ? ofAnalysis.Reports.Take(1) : withTheSection)
+                    .Select(report => (Report: report, OfSelected: ReferenceEquals(ofAnalysis.Analysis, selected)));
+            })
+            .GroupBy(listed => listed.Report.Identification, StringComparer.OrdinalIgnoreCase)
+            .Select(ofReport =>
+            {
+                ReadReport report = ofReport.First().Report;
+                ReportSection? section = report.Reading is null ? null : sectionOf(report.Reading);
+
+                return new ListedConclusion(
+                    new ReportConclusion(
+                        report.Identification,
+                        report.Reading?.IssueDate ?? report.IssueDate,
+                        section?.ResultLabel,
+                        section?.Conformity,
+                        section?.Title,
+                        section?.Paragraphs ?? []),
+                    ofReport.Any(listed => listed.OfSelected));
+            })
+            .OrderByDescending(listed => listed.Conclusion.Date)];
+    }
+
+    private static ReportConclusion? CurrentOf(IReadOnlyList<ListedConclusion> conclusions)
+    {
+        return (conclusions.FirstOrDefault(listed => listed.OfSelected) ?? conclusions.FirstOrDefault())?.Conclusion;
+    }
+
+    private sealed record ReadReport(string Identification, DateTime IssueDate, ReportReading? Reading);
+
+    private sealed record ReportsOfAnalysis(SampleAnalysis Analysis, IReadOnlyList<ReadReport> Reports);
+
+    private sealed record ListedConclusion(ReportConclusion Conclusion, bool OfSelected);
 
     /// <summary>
     /// A analise escolhida na URL e aceita somente quando pertence ao mesmo equipamento

@@ -41,6 +41,7 @@ public sealed class ReportDocumentSourceRegistrationTests
     public void TheSqlServerSourceRegistersTheAutoLabAdapter()
     {
         IServiceCollection services = new ServiceCollection()
+            .AddLogging()
             .AddReportDocumentSource(AutoLabSettings.Configuration(AutoLabSettings.Complete(SourceKey)));
 
         Assert.IsType<AutoLabReportIssueRepository>(
@@ -51,6 +52,7 @@ public sealed class ReportDocumentSourceRegistrationTests
     public void TheSqlServerSourceWithoutTheAutoLabSettingsFailsValidation()
     {
         IServiceCollection services = new ServiceCollection()
+            .AddLogging()
             .AddReportDocumentSource(AutoLabSettings.Configuration(AutoLabSettings.WithoutDatabase(SourceKey)));
 
         Assert.Throws<OptionsValidationException>(

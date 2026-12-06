@@ -131,7 +131,7 @@ public sealed class QuotesController : ControllerBase
             id,
             ClientDecisionKind.Acceptance,
             author => new LactecClientDecisionRequest(ClientDecisionKind.Acceptance, author, Terms: terms),
-            () => new BackendLabClientDecisionRequest(ClientDecisionKind.Acceptance, Terms: terms),
+            () => new ForwardedClientDecisionRequest(ClientDecisionKind.Acceptance, Terms: terms),
             cancellationToken);
     }
 
@@ -160,7 +160,7 @@ public sealed class QuotesController : ControllerBase
         string originalFileName = file.FileName.Trim();
         int lastSeparator = Math.Max(originalFileName.LastIndexOf('/'), originalFileName.LastIndexOf('\\'));
         string fileName = originalFileName[(lastSeparator + 1)..];
-        if (fileName.Length is 0 or > 255) fileName = "ordem-de-compra.pdf";
+        if (fileName.Length is 0 or > ClientDecisionLimits.FileName) fileName = "ordem-de-compra.pdf";
 
         if (!PurchaseOrderFormats.Any(format =>
                 fileName.EndsWith(format.Extension, StringComparison.OrdinalIgnoreCase)
@@ -173,7 +173,7 @@ public sealed class QuotesController : ControllerBase
             id,
             ClientDecisionKind.PurchaseOrder,
             author => new LactecClientDecisionRequest(ClientDecisionKind.PurchaseOrder, author, PurchaseOrder: purchaseOrder),
-            () => new BackendLabClientDecisionRequest(ClientDecisionKind.PurchaseOrder, PurchaseOrder: purchaseOrder),
+            () => new ForwardedClientDecisionRequest(ClientDecisionKind.PurchaseOrder, PurchaseOrder: purchaseOrder),
             cancellationToken);
     }
 
@@ -187,7 +187,7 @@ public sealed class QuotesController : ControllerBase
             id,
             ClientDecisionKind.SampleShipment,
             author => new LactecClientDecisionRequest(ClientDecisionKind.SampleShipment, author),
-            () => new BackendLabClientDecisionRequest(ClientDecisionKind.SampleShipment),
+            () => new ForwardedClientDecisionRequest(ClientDecisionKind.SampleShipment),
             cancellationToken);
     }
 
@@ -200,14 +200,14 @@ public sealed class QuotesController : ControllerBase
     {
         string justification = request?.Justification?.Trim() ?? string.Empty;
 
-        if (justification.Length > RejectionRequest.MaxLength)
-            return Task.FromResult(this.InvalidClientDecision($"A justificativa aceita ate {RejectionRequest.MaxLength} caracteres."));
+        if (justification.Length > ClientDecisionLimits.Justification)
+            return Task.FromResult(this.InvalidClientDecision($"A justificativa aceita ate {ClientDecisionLimits.Justification} caracteres."));
 
         return RecordAsync(
             id,
             ClientDecisionKind.Rejection,
             author => new LactecClientDecisionRequest(ClientDecisionKind.Rejection, author, Justification: justification),
-            () => new BackendLabClientDecisionRequest(ClientDecisionKind.Rejection, Justification: justification),
+            () => new ForwardedClientDecisionRequest(ClientDecisionKind.Rejection, Justification: justification),
             cancellationToken);
     }
 

@@ -2,7 +2,6 @@ using Portal.Adapters.AutoLab;
 using Portal.Adapters.LabResults;
 using Portal.Adapters.Nameplate;
 using Portal.Application.Paging;
-using Portal.Application.Visibility;
 using Portal.Domain.LabResults;
 using Portal.Domain.Nameplate;
 

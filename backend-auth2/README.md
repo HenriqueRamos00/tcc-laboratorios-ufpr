@@ -28,6 +28,7 @@ Os orçamentos de demonstração dispensam Salesforce. Este arquivo é independe
 | --- | --- |
 | Portal do Cliente | http://localhost:4200 |
 | Portal Administrativo Auth2 | http://localhost:4202 |
+| E-mails enviados (Mailpit) | http://localhost:8025 |
 | API C# | http://localhost:5125 |
 | Backend Auth2 | http://localhost:8081 |
 | Prontidão do Auth2 | http://localhost:8081/health/readiness |
@@ -135,6 +136,104 @@ o envio de e-mail**, e com o disjuntor do envio aberto ela responde
 `{"status":"OUT_OF_SERVICE"}`, sempre com HTTP 200. Com o servidor de e-mail recusando
 conexao, o disjuntor abre e a raiz muda de corpo enquanto a prontidao segue `{"status":"UP"}`:
 quem automatiza alarme consulta a prontidao, e quem quer saber do envio consulta a raiz.
+
+### Banco Oracle local ou externo
+
+O servico `oracle` do `compose.yaml` pertence ao perfil `oracle-local`, e quem escolhe se ele
+sobe e a variavel `COMPOSE_PROFILES` do `.env`:
+
+| `.env` | O que sobe | Banco usado |
+| --- | --- | --- |
+| `COMPOSE_PROFILES=oracle-local` | `oracle`, `migrate` e `api` | O contentor do Oracle |
+| `COMPOSE_PROFILES=` ou linha ausente | `migrate` e `api` | O Oracle externo de `AUTH_DATASOURCE_URL` |
+
+O `.env.example` ja traz `COMPOSE_PROFILES=oracle-local`, entao copiar o arquivo e subir
+continua criando o banco local. Sem a linha, o contentor do Oracle nao sobe e `migrate` e `api`
+conectam direto no endereco configurado.
+
+No modo local, `ORACLE_PASSWORD` e a senha administrativa do contentor; vazia, a imagem gera
+uma senha aleatoria na criacao do banco. No modo externo ela nao e usada.
+
+#### Variaveis do banco externo
+
+| Variavel | Uso |
+| --- | --- |
+| `AUTH_DATASOURCE_URL` | Endereco JDBC, por SID ou por servico |
+| `AUTH_SCHEMA_OWNER_USERNAME` | Dono do esquema; roda a migracao e da nome ao esquema usado pela aplicacao |
+| `AUTH_SCHEMA_OWNER_PASSWORD` | Senha do dono do esquema |
+| `AUTH_DATASOURCE_USERNAME` | Usuario da aplicacao, usado pela `api` |
+| `AUTH_DATASOURCE_PASSWORD` | Senha do usuario da aplicacao |
+| `AUTH_FLYWAY_LOCATIONS` | `classpath:db/migration` com um usuario so; acrescente `,classpath:db/application-role` com dono e aplicacao separados |
+
+As duas formas de endereco sao aceitas:
+
+```text
+jdbc:oracle:thin:@HOST:1521:SID
+jdbc:oracle:thin:@//HOST:1521/SERVICO
+```
+
+Exemplo para a homologacao do Lactec, com um unico usuario como dono e como aplicacao:
+
+```dotenv
+COMPOSE_PROFILES=
+AUTH_DATASOURCE_URL=jdbc:oracle:thin:@192.168.250.14:1521:HOMOL
+AUTH_SCHEMA_OWNER_USERNAME=AUTH_LACTEC
+AUTH_SCHEMA_OWNER_PASSWORD=<senha do AUTH_LACTEC>
+AUTH_DATASOURCE_USERNAME=AUTH_LACTEC
+AUTH_DATASOURCE_PASSWORD=<senha do AUTH_LACTEC>
+AUTH_FLYWAY_LOCATIONS=classpath:db/migration
+```
+
+Em producao muda so o SID: `jdbc:oracle:thin:@192.168.250.14:1521:PROD`. As senhas ficam
+somente no `.env`, que nao entra no git.
+
+O esquema da sessao e sempre o do dono: o `compose.yaml` preenche `AUTH_SCHEMA` com
+`AUTH_SCHEMA_OWNER_USERNAME`, e as tabelas nascem no esquema desse usuario.
+
+#### Pre-requisitos no banco externo
+
+O script `docker/oracle/init/01-create-schema-users.sh` so roda no contentor do Oracle. No
+banco externo, quem prepara os usuarios e o DBA, antes da primeira subida:
+
+```sql
+GRANT CREATE SESSION, CREATE TABLE TO AUTH_LACTEC;
+ALTER USER AUTH_LACTEC QUOTA UNLIMITED ON USERS;
+```
+
+- O dono do esquema precisa de `CREATE SESSION`, `CREATE TABLE` e cota na tablespace dele.
+- Com um usuario so, nenhum papel e necessario: o dono ja le e grava nas proprias tabelas.
+- Com dois usuarios separados, o DBA cria tambem o papel `AUTH_READWRITE` e o concede ao
+  usuario da aplicacao, que recebe so `CREATE SESSION`, sem `CREATE TABLE` nem cota. Nesse
+  caso `AUTH_FLYWAY_LOCATIONS` inclui `classpath:db/application-role`, que concede
+  `SELECT, INSERT, UPDATE, DELETE` de toda tabela do dono ao papel depois de cada migracao.
+- A senha de servico nao pode vencer pelo perfil do banco: senha expirada derruba o pool com
+  `ORA-28001`.
+
+O servidor onde o compose roda precisa alcancar o host do banco na porta 1521.
+
+#### Conexao cifrada
+
+`migrate` e `api` exigem Oracle Native Network Encryption nos dois modos. O `compose.yaml`
+entrega as propriedades ao driver por `JAVA_TOOL_OPTIONS`:
+
+```text
+-Doracle.net.encryption_client=REQUIRED
+-Doracle.net.encryption_types_client=(AES256)
+-Doracle.net.crypto_checksum_client=REQUIRED
+-Doracle.net.crypto_checksum_types_client=(SHA256)
+```
+
+Banco que nao aceita AES256 com SHA256 recusa a conexao em vez de trafegar em claro. Para
+conferir, com um usuario que leia `v$session_connect_info`:
+
+```sql
+SELECT network_service_banner
+  FROM v$session_connect_info
+ WHERE sid IN (SELECT sid FROM v$session WHERE username = 'AUTH_LACTEC');
+```
+
+A resposta lista `AES256 Encryption service adapter` e `SHA256 Crypto-checksumming service
+adapter`. A JVM escreve uma linha `Picked up JAVA_TOOL_OPTIONS` no stderr a cada subida.
 
 ## Testar
 
@@ -329,12 +428,38 @@ o token em memoria so se justifica onde nao existe envio de verdade.
 
 ## Localizar regras de contas (`account`)
 
-- `web/ClientAccountController`: rotas, validacao de entrada e respostas HTTP.
-- `ClientAccountService`: cadastro (`register`/`registerInTransaction`), alteracao (`update`),
-  exclusao (`delete`), confirmacao (`confirmEmail`) e recuperacao de senha
-  (`requestPasswordRecovery`/`resetPassword`).
+Cada operacao exposta numa rota e um caso de uso proprio em `usecase/`, com um metodo `execute`:
+
+| Caso de uso | Rota | Credencial |
+| --- | --- | --- |
+| `RegisterClientAccountUseCase` | `POST /api/users` | administrativa |
+| `ListClientAccountsUseCase` | `GET /api/users` | administrativa ou aplicacao |
+| `GetClientAccountUseCase` | `GET /api/users/{id}` | administrativa ou aplicacao |
+| `UpdateClientAccountUseCase` | `PUT /api/users/{id}` | administrativa |
+| `DeleteClientAccountUseCase` | `DELETE /api/users/{id}` | administrativa |
+| `ConfirmEmailUseCase` | `POST /api/auth/confirmations` | aplicacao |
+| `RequestPasswordRecoveryUseCase` | `POST /api/auth/recoveries` | aplicacao |
+| `ResetPasswordUseCase` | `POST /api/auth/password-resets` | aplicacao |
+| `GetSelfServiceProfileUseCase` | `GET /api/self-service/accounts/{id}/profile` | aplicacao |
+| `UpdateSelfServiceProfileUseCase` | `PATCH /api/self-service/accounts/{id}/profile` | aplicacao |
+| `ChangePasswordUseCase` | `POST /api/self-service/accounts/{id}/password` | aplicacao |
+| `RequestEmailChangeUseCase` | `POST /api/self-service/accounts/{id}/email-change` | aplicacao |
+| `CancelEmailChangeUseCase` | `DELETE /api/self-service/accounts/{id}/email-change` | aplicacao |
+| `ConfirmEmailChangeUseCase` | `POST /api/self-service/email-change/confirm` | aplicacao |
+| `GetSessionStateUseCase` | `GET /api/self-service/accounts/{id}/session-state` | aplicacao |
+
+- `web/ClientAccountController` (`/api/users`), `web/AccountTokenController` (links por
+  e-mail) e `web/ClientSelfServiceController` (`/api/self-service/**`): validacao de entrada
+  e traducao de cada desfecho em resposta HTTP.
+- `usecase/AccountSummary`, `usecase/SelfServiceProfile` e `usecase/PendingEmailChange`: o
+  que as rotas devolvem sobre a conta.
+- `usecase/CurrentPasswordVerification`: senha atual exigida pela troca de senha e pela de
+  e-mail, com o limite de cinco erros em quinze minutos compartilhado entre as duas.
+- `usecase/SelfServiceProfiles`: monta o perfil, oferecendo a troca de e-mail somente
+  quando existe envio de e-mail.
 - `ClientAccountStore`: leitura e gravacao de contas, vinculos e tokens pelos repositorios.
-- `ClientAccount`: estado inicial da conta e mudancas de senha e confirmacao.
+- `ClientAccount`: estado inicial da conta e mudancas de senha, e-mail e confirmacao.
+- `ClientEmailChange`: troca de e-mail pendente e janela de pedidos da conta.
 - `AccountActionToken` e seu repositorio: finalidade, validade e consumo unico dos tokens.
 - `AccountConstraintViolation`: identifica a restricao violada pelo nome informado pelo Hibernate.
 - `ClientAccountDirectory`: fornece as credenciais ao modulo `authentication`, que decide o login.

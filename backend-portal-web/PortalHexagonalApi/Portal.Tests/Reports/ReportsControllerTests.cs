@@ -79,6 +79,40 @@ public sealed class ReportsControllerTests
     }
 
     [Fact]
+    public async Task LaboratorioFiltraAListaEOsLaboratoriosDisponiveisSaoListados()
+    {
+        using ReportsPortal portal = new(new PublishedReports());
+        using HttpClient client = portal.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", "sessao-ativa");
+
+        using HttpResponseMessage filtered = await client.GetAsync("/api/reports?laboratory=lab.%20de%20%C3%B3leos");
+        JsonArray list = JsonNode.Parse(await filtered.Content.ReadAsStringAsync())!.AsArray();
+        using HttpResponseMessage unknown = await client.GetAsync("/api/reports?laboratory=Inexistente");
+        using HttpResponseMessage available = await client.GetAsync("/api/reports/laboratories");
+        JsonArray laboratories = JsonNode.Parse(await available.Content.ReadAsStringAsync())!.AsArray();
+
+        Assert.Equal(HttpStatusCode.OK, filtered.StatusCode);
+        Assert.Equal("1", string.Join(",", filtered.Headers.GetValues("X-Total-Count")));
+        Assert.Equal("LACTEC-00307/2026", (string?)Assert.Single(list)!["code"]);
+        Assert.Equal("0", string.Join(",", unknown.Headers.GetValues("X-Total-Count")));
+        Assert.Equal(HttpStatusCode.OK, available.StatusCode);
+        Assert.Equal(
+            ["Lab. de Óleos", "Laboratório de Ensaios"],
+            laboratories.Select(laboratory => (string?)laboratory));
+    }
+
+    [Fact]
+    public async Task LaboratoriosExigemBearerAntesDaConsulta()
+    {
+        using ReportsPortal portal = new(new PublishedReports());
+        using HttpClient client = portal.CreateClient();
+
+        using HttpResponseMessage response = await client.GetAsync("/api/reports/laboratories");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
     public async Task PdfAusenteRetorna404SemArquivoSubstituto()
     {
         using ReportsPortal portal = new(new PublishedReports(fileAvailable: false));

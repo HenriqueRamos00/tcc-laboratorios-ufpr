@@ -2,7 +2,6 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
@@ -13,6 +12,7 @@ using Portal.Application.Paging;
 using Portal.Application.Quotes;
 using Portal.Application.ReportDocuments;
 using Portal.Application.Visibility;
+using Portal.Domain.Reports;
 using Portal.Tests.Authentication;
 using Xunit;
 
@@ -311,12 +311,16 @@ public sealed class CompanyQuoteContractTests
     {
         public List<string?> Codes { get; } = [];
 
+        public Task<IReadOnlyList<string>> ListLaboratoriesAsync(
+            CompanyScope scope, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<string>>([]);
+
         public Task<Page<LabReport>> ListReportsAsync(
-            CompanyScope scope, string? quoteCode, PageRequest page, CancellationToken cancellationToken)
+            CompanyScope scope, string? quoteCode, string? laboratory, PageRequest page, CancellationToken cancellationToken)
         {
             Codes.Add(quoteCode);
             LabReport report = new(Guid.Parse("19d6b0d0-c90d-4c10-80b7-702ff9f5839e"), "LACTEC-00001/2024", "SOL-2024-00001",
-                quoteCode, "AM-00001/2024-001", "Óleo isolante", "EMPRESA DE ENERGIA", "Publicado", null, null, null, false);
+                quoteCode, "AM-00001/2024-001", "Óleo isolante", "EMPRESA DE ENERGIA", ReportSituation.Published, null, null, null, false);
             return Task.FromResult(Page<LabReport>.Of([report], page));
         }
 
@@ -328,7 +332,8 @@ public sealed class CompanyQuoteContractTests
             IReadOnlyCollection<string> reportIdentifications, CancellationToken cancellationToken) =>
             throw new InvalidOperationException("Fora do escopo deste teste.");
 
-        public Task<ReportIssue?> GetCurrentIssueOfAsync(CompanyScope scope, string reportIdentification, CancellationToken cancellationToken) =>
+        public Task<IReadOnlyList<ReportReading>> ReadReportsAsync(
+            CompanyScope scope, IReadOnlyList<string> reportIdentifications, CancellationToken cancellationToken) =>
             throw new InvalidOperationException("Fora do escopo deste teste.");
 
         public Task<SignedReportDocument?> GetSignedDocumentOfReportAsync(

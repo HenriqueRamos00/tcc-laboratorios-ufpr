@@ -142,7 +142,7 @@ describe('QuoteListComponent, etapa do laboratório', () => {
       (fixture.nativeElement as HTMLElement).querySelectorAll('[data-tour="orcamento-status"]'),
     ).map((rotulo) => rotulo.textContent?.trim());
 
-    expect(rotulos).toEqual(['Em Execução']);
+    expect(rotulos).toEqual(['Em execução']);
   });
 
   it('laudo publicado pelo laboratório põe o orçamento em finalizados e leva aos relatórios', () => {

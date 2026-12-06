@@ -50,12 +50,15 @@ import {
   type CombustibleGases,
 } from '@/app/model/ieee-c57-104';
 import { ROGERS_FAULT_CODE_NOT_ASSESSED, ROGERS_RATIOS } from '@/app/model/rogers';
+import { belowTypicalValues } from '@/app/model/fault-indication';
+import { oilTypeLabel, type OilType } from '@/app/model/insulating-oil';
 import {
   NOT_ASSESSED_LABEL,
   NOT_DETECTED_TEXT,
   type CombustibleGasReading,
-  type DiagnosisBlock,
   type DiagnosisConclusion,
+  type DiagnosisOutcome,
+  type DiagnosisWithheldReason,
   type DissolvedGasBlock,
   type DuvalTriangle,
   type GasReadingNBR7274,
@@ -65,6 +68,7 @@ import {
   type RatioMethodReading,
   type TernaryPoint,
   type TriangleReading,
+  type WithheldDiagnosis,
 } from '@/app/model/health';
 
 /** Uma coleta vista pelo diagnóstico: a data e a concentração de cada gás, em ppm. */
@@ -78,22 +82,42 @@ interface GasReading {
 // é a direita e `c` é a base. Trocar dois rótulos de lugar é o defeito que nem o
 // compilador nem a suíte enxergam, porque os três são texto do mesmo tipo.
 const DUVAL_1_AXES = {
-  leftAxis: 'Methane CH₄ %',
-  rightAxis: 'Ethylene C₂H₄ %',
-  baseAxis: 'Acetylene C₂H₂ %',
+  leftAxis: 'Metano CH₄ %',
+  rightAxis: 'Etileno C₂H₄ %',
+  baseAxis: 'Acetileno C₂H₂ %',
 } as const;
 
 const DUVAL_4_AXES = {
-  leftAxis: 'Hydrogen H₂ %',
-  rightAxis: 'Methane CH₄ %',
-  baseAxis: 'Ethane C₂H₆ %',
+  leftAxis: 'Hidrogênio H₂ %',
+  rightAxis: 'Metano CH₄ %',
+  baseAxis: 'Etano C₂H₆ %',
 } as const;
 
 const DUVAL_5_AXES = {
-  leftAxis: 'Methane CH₄ %',
-  rightAxis: 'Ethylene C₂H₄ %',
-  baseAxis: 'Ethane C₂H₆ %',
+  leftAxis: 'Metano CH₄ %',
+  rightAxis: 'Etileno C₂H₄ %',
+  baseAxis: 'Etano C₂H₆ %',
 } as const;
+
+export const DIAGNOSIS_METHODS: readonly string[] = [
+  'Triângulo 1',
+  'Triângulo 4',
+  'Triângulo 5',
+  'Pentágono de Duval',
+  'NBR 7274 / IEC 60599',
+  'Rogers',
+  'IEEE C57.104',
+];
+
+export const METHOD_NOT_APPLICABLE_TO_OIL = 'Método não aplicável a este tipo de óleo';
+export const OIL_TYPE_NOT_INFORMED = 'Tipo do óleo não informado';
+export const OIL_TYPE_UNRECOGNIZED = 'Tipo do óleo não reconhecido';
+
+const WITHHELD_MESSAGE: Record<DiagnosisWithheldReason, string> = {
+  'oil-type-not-applicable': METHOD_NOT_APPLICABLE_TO_OIL,
+  'oil-type-not-informed': OIL_TYPE_NOT_INFORMED,
+  'oil-type-unrecognized': OIL_TYPE_UNRECOGNIZED,
+};
 
 const TRIANGLE_1_WITHOUT_READING = 'Nenhuma coleta deste laudo tem os três gases do triângulo 1';
 const TRIANGLE_4_WITHOUT_READING = 'Nenhuma coleta deste laudo tem os três gases do triângulo 4';
@@ -144,10 +168,12 @@ export class DissolvedGasDiagnosisService {
    * de laudo de área que não é Óleos: aí não há o que diagnosticar, e a tela
    * diz isso em vez de desenhar sete painéis vazios.
    */
-  diagnose(block: DissolvedGasBlock): DiagnosisBlock | null {
+  diagnose(block: DissolvedGasBlock, oil: OilType): DiagnosisOutcome | null {
     const readings = this.gasReadings(block);
     const currentReading = readings.at(-1);
     if (!currentReading) return null;
+
+    if (oil.kind !== 'mineral') return this.withheldByOil(oil, currentReading.date);
 
     const triangle1Readings = this.triangle1Readings(readings);
     const codesByReading = triangle1Readings.map((reading) =>
@@ -211,6 +237,8 @@ export class DissolvedGasDiagnosisService {
     const pentagon = this.pentagonReading(currentReading);
 
     return {
+      kind: 'applied',
+      belowTypicalValues: belowTypicalValues(currentReading.concentrations),
       triangles,
       pentagon,
       ieee: {
@@ -277,6 +305,29 @@ export class DissolvedGasDiagnosisService {
       ],
     };
   }
+
+  private withheldByOil(oil: OilType, date: string): WithheldDiagnosis {
+    const withCriterion = oil.kind === 'natural-ester' || oil.kind === 'silicone';
+    const reason: DiagnosisWithheldReason = withCriterion
+      ? 'oil-type-not-applicable'
+      : oil.kind === 'unrecognized'
+        ? 'oil-type-unrecognized'
+        : 'oil-type-not-informed';
+
+    return {
+      kind: 'withheld',
+      reason,
+      message: WITHHELD_MESSAGE[reason],
+      detail: withCriterion
+        ? `Os métodos desta aba foram definidos para óleo mineral isolante, e este equipamento usa ${oilTypeLabel(oil).toLowerCase()}.`
+        : oil.kind === 'unrecognized'
+          ? `O cadastro informa "${oil.reported ?? ''}", que não é um tipo de óleo reconhecido: os métodos para óleo mineral não são aplicados sem confirmar o tipo.`
+          : 'O cadastro do equipamento não informa o tipo do óleo: os métodos para óleo mineral não são aplicados sem confirmar o tipo.',
+      date,
+      methods: DIAGNOSIS_METHODS,
+    };
+  }
+
 
   /**
    * Percorre as datas das colunas, nunca a lista de gases, e é isso que mantém

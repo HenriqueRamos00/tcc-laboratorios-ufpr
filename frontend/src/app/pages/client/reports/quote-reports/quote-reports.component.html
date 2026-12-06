@@ -38,7 +38,7 @@
 } @else {
 @if (quote(); as orcamento) {
   <app-page-header
-    title="Conclusão da Análise"
+    title="Conclusão da análise"
     [subtitle]="'Orçamento ' + orcamento.code"
     [breadcrumbs]="breadcrumbs()"
   />
@@ -80,7 +80,7 @@
       class="mt-6"
       icon="pending_actions"
       title="Este orçamento ainda não tem relatório publicado"
-      descricao="Assim que o laudo for publicado pelo laboratório, ele aparece aqui."
+      descricao="Assim que o relatório for publicado pelo laboratório, ele aparece aqui."
     />
   } @else {
     <app-search-field

@@ -4,7 +4,6 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.AspNetCore.Hosting;
 using Portal.Adapters.Quotes;
 using Portal.Adapters.Salesforce;
 using Portal.Application.Quotes;

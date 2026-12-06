@@ -5,6 +5,7 @@ using Portal.Application.Paging;
 using Portal.Application.ReportDocuments;
 using Portal.Application.Visibility;
 using Portal.Domain.LabResults;
+using Portal.Domain.Reports;
 
 using UglyToad.PdfPig;
 
@@ -111,7 +112,7 @@ public sealed class AutoLabSampleTests : IDisposable
     public async Task EveryReportOfTheViewMatchesALaudoOfTheTestView()
     {
         Page<LabReport> reports = await Issues().ListReportsAsync(
-            BothCompanies, null, PageRequest.First, CancellationToken.None);
+            BothCompanies, null, null, PageRequest.First, CancellationToken.None);
         HashSet<string> laudos = [.. SampleAnalyses.Whole.Select(analysis => analysis.Identification)];
 
         Assert.Equal(11, reports.TotalCount);
@@ -119,10 +120,20 @@ public sealed class AutoLabSampleTests : IDisposable
     }
 
     [Fact]
+    public async Task EverySituationWrittenInTheSampleIsTranslatedIntoAPortalSituation()
+    {
+        Page<LabReport> reports = await Issues().ListReportsAsync(
+            BothCompanies, null, null, PageRequest.First, CancellationToken.None);
+
+        Assert.All(reports.Items, report => Assert.NotEqual(ReportSituation.Unrecognized, report.Situation));
+        Assert.Contains(reports.Items, report => report.Situation == ReportSituation.Published);
+    }
+
+    [Fact]
     public async Task TheSignedPdfsOfTheSampleAreValidOnePageDocuments()
     {
         Page<LabReport> reports = await Issues().ListReportsAsync(
-            BothCompanies, null, PageRequest.First, CancellationToken.None);
+            BothCompanies, null, null, PageRequest.First, CancellationToken.None);
 
         foreach (LabReport report in reports.Items.Where(report => report.HasSignedDocument))
         {
@@ -152,26 +163,14 @@ public sealed class AutoLabSampleTests : IDisposable
     }
 
     [Fact]
-    public async Task TheCurrentIssueCarriesTheTitleAndTheConclusionInParagraphs()
-    {
-        ReportIssue? issue = await Issues().GetCurrentIssueOfAsync(Energy, "LACTEC-02272/2026", CancellationToken.None);
-        ReportIssue? withoutText = await Issues().GetCurrentIssueOfAsync(Energy, "LACTEC-01502/2026", CancellationToken.None);
-
-        Assert.StartsWith("Relatório de ensaio", issue?.Title, StringComparison.Ordinal);
-        Assert.Equal(3, issue?.Paragraphs.Count);
-        Assert.Null(withoutText?.Title);
-        Assert.Empty(withoutText!.Paragraphs);
-    }
-
-    [Fact]
     public async Task TheReportListingFiltersByQuoteAndByCompany()
     {
         Page<LabReport> ofQuote = await Issues().ListReportsAsync(
-            BothCompanies, "2026_45496", PageRequest.First, CancellationToken.None);
+            BothCompanies, "2026_45496", null, PageRequest.First, CancellationToken.None);
         Page<LabReport> ofCompetitor = await Issues().ListReportsAsync(
-            Competitor, null, PageRequest.First, CancellationToken.None);
+            Competitor, null, null, PageRequest.First, CancellationToken.None);
         Page<LabReport> ofEnergy = await Issues().ListReportsAsync(
-            Energy, null, PageRequest.First, CancellationToken.None);
+            Energy, null, null, PageRequest.First, CancellationToken.None);
 
         LabReport only = Assert.Single(ofQuote.Items);
         Assert.Equal("LACTEC-02962/2026", only.Identification);
@@ -184,7 +183,7 @@ public sealed class AutoLabSampleTests : IDisposable
     public async Task TheReportOfAnotherCompanyIsNotDownloaded()
     {
         Page<LabReport> reports = await Issues().ListReportsAsync(
-            BothCompanies, "2026_45496", PageRequest.First, CancellationToken.None);
+            BothCompanies, "2026_45496", null, PageRequest.First, CancellationToken.None);
 
         Assert.Null(await Issues().GetSignedDocumentOfReportAsync(
             Energy, reports.Items[0].Id, CancellationToken.None));

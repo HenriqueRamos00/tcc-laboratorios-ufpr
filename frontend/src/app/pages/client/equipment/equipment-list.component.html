@@ -1,13 +1,61 @@
-<app-page-header title="Listagem de Equipamentos" />
+<app-page-header
+  title="Equipamentos"
+  subtitle="Acompanhe a situação dos equipamentos da sua empresa pelos laudos assinados."
+>
+  <div acoes class="flex flex-col items-end gap-1">
+    @if (!refreshUnavailable()) {
+      <button
+        type="button"
+        data-tour="equipamentos-atualizar"
+        class="inline-flex items-center gap-2 whitespace-nowrap rounded-lg bg-lactec-primary px-4 py-2
+               text-sm font-semibold tabular-nums text-lactec-on-primary hover:bg-lactec-primary-strong
+               focus-visible:outline-2 focus-visible:outline-offset-2
+               focus-visible:outline-lactec-primary disabled:cursor-progress
+               disabled:hover:bg-lactec-primary"
+        title="Atualizar a situação dos demais equipamentos da empresa"
+        [disabled]="syncBusy()"
+        [attr.aria-busy]="syncBusy()"
+        (click)="syncAll()"
+      >
+        {{ syncLabel() }}
+        <mat-icon
+          class="icone-16 motion-reduce:animate-none"
+          [class.animate-spin]="syncBusy()"
+          aria-hidden="true"
+        >sync</mat-icon>
+      </button>
+      @if (syncAllFailed()) {
+        <p role="alert" class="m-0 text-sm text-lactec-danger-ink">
+          Não foi possível atualizar. Tente novamente em instantes.
+        </p>
+      }
+    }
+  </div>
+</app-page-header>
 
 <app-search-field
   data-tour="equipamentos-busca"
-  class="mt-6"
-  placeholder="Buscar por Número de Série ou TAG"
+  class="mt-6 md:w-2/3"
+  placeholder="Buscar por número de série ou TAG"
   label="Buscar por número de série ou TAG"
   [maxLength]="searchMaxLength"
   [(termo)]="searchTerm"
 />
+
+@if (!unavailable() && !filterUnavailable()) {
+  <app-status-filter
+    data-tour="equipamentos-situacao"
+    class="mt-4"
+    label="Filtrar equipamentos pela situação"
+    singular="equipamento"
+    plural="equipamentos"
+    hint="As quantidades por situação contam só os equipamentos com laudos já lidos. Em Todos está a lista completa."
+    [options]="filterOptions()"
+    [loading]="filterLoading()"
+    [selected]="statusFilter()"
+    (selectedChange)="chooseStatus($event)"
+  />
+}
 
 @if (unavailable()) {
   <app-empty-state
@@ -28,7 +76,7 @@
   <app-data-table
     data-tour="equipamentos-tabela"
     class="mt-6"
-    caption="Equipamentos da sua empresa, com número de série, TAG, tipo, número de laudos e acesso aos detalhes de cada um."
+    caption="Equipamentos da sua empresa, com número de série, TAG, tipo, número de relatórios, situação pelos laudos assinados e acesso aos detalhes de cada um."
     paginationLabel="Paginação da listagem de equipamentos"
     actionsHeader="Ação"
     loadingMessage="Carregando equipamentos…"
@@ -42,6 +90,17 @@
     [loading]="loading()"
     [(query)]="query"
   >
+    <ng-template appDataTableCell="status" [appDataTableCellOf]="equipmentList()" let-equipment>
+      <app-equipment-status
+        [status]="equipment.status ?? null"
+        [subject]="equipment.equipmentTag ?? equipment.tag"
+        [refreshing]="pending().has(equipment.id)"
+        [failed]="refreshFailed().has(equipment.id)"
+        [refreshable]="!refreshUnavailable()"
+        (refresh)="refresh(equipment)"
+      />
+    </ng-template>
+
     <ng-template
       appDataTableActions
       [appDataTableActionsOf]="equipmentList()"
@@ -57,7 +116,7 @@
         [class.w-full]="compact"
         [class.justify-center]="compact"
       >
-        Ver Detalhes
+        Ver detalhes
         <mat-icon class="icone-16" aria-hidden="true">arrow_forward</mat-icon>
       </a>
     </ng-template>

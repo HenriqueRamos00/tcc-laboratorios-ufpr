@@ -1,3 +1,6 @@
+using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Logging;
+
 using Portal.Adapters.AutoLab;
 using Portal.Application.CompanyRecords;
 using Portal.Application.CompanyRecords.Exceptions;
@@ -5,6 +8,7 @@ using Portal.Application.Paging;
 using Portal.Application.ReportDocuments;
 using Portal.Application.ReportDocuments.Exceptions;
 using Portal.Application.Visibility;
+using Portal.Domain.Reports;
 
 namespace Portal.Adapters.ReportDocuments;
 
@@ -19,18 +23,35 @@ namespace Portal.Adapters.ReportDocuments;
 /// </summary>
 public sealed class AutoLabReportIssueRepository : IReportIssueRepository
 {
+    private const string FindingsCacheKey = "signed-report-findings";
+
+    private const string LaboratoryCacheKey = "report-laboratory";
+
+    private const string UnrecognizedSituationCacheKey = "unrecognized-report-situation";
+
+    private static readonly MemoryCacheEntryOptions FindingsLifetime = new()
+    {
+        SlidingExpiration = TimeSpan.FromHours(12)
+    };
+
     private readonly AutoLabDbContext _database;
     private readonly ICompanyRecordsSource _companyRecords;
     private readonly AutoLabQueryLimits _limits;
+    private readonly IMemoryCache _findings;
+    private readonly ILogger<AutoLabReportIssueRepository> _logger;
 
     public AutoLabReportIssueRepository(
         AutoLabDbContext database,
         ICompanyRecordsSource companyRecords,
-        AutoLabQueryLimits limits)
+        AutoLabQueryLimits limits,
+        IMemoryCache findings,
+        ILogger<AutoLabReportIssueRepository> logger)
     {
         _database = database;
         _companyRecords = companyRecords;
         _limits = limits;
+        _findings = findings;
+        _logger = logger;
     }
 
     public async Task<SignedReportDocument?> GetSignedDocumentOfAsync(
@@ -93,36 +114,71 @@ public sealed class AutoLabReportIssueRepository : IReportIssueRepository
         return new HashSet<string>(wanted.Where(signed.Contains), StringComparer.Ordinal);
     }
 
-    public async Task<ReportIssue?> GetCurrentIssueOfAsync(
+    public async Task<IReadOnlyList<ReportReading>> ReadReportsAsync(
         CompanyScope scope,
-        string reportIdentification,
+        IReadOnlyList<string> reportIdentifications,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(scope);
+        ArgumentNullException.ThrowIfNull(reportIdentifications);
 
-        if (string.IsNullOrWhiteSpace(reportIdentification)) return null;
+        string[] wanted = [.. reportIdentifications
+            .Where(identification => !string.IsNullOrWhiteSpace(identification))
+            .Select(identification => identification.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)];
 
-        CompanyReportRow? current = InOrderOfIssue(IssuesOf(
-                await AuthorizedReportsAsync(scope, cancellationToken), reportIdentification.Trim()))
-            .FirstOrDefault();
+        if (wanted.Length == 0) return [];
 
-        if (current is null) return null;
+        IReadOnlyList<CompanyReportRow> authorized = await AuthorizedReportsAsync(scope, cancellationToken);
 
-        List<ReportIssueRow> found = await AutoLabFetch.ListAsync(
-            AutoLabQueries.IssueTextOf(_database, current.Id),
-            Unavailable,
-            cancellationToken);
+        List<List<CompanyReportRow>> issues = [.. wanted
+            .Select(identification => InOrderOfIssue(IssuesOf(authorized, identification)).ToList())
+            .Where(ofReport => ofReport.Count > 0)];
 
-        ReportIssueRow? issue = found.FirstOrDefault();
+        List<CompanyReportRow> signed = [.. issues
+            .SelectMany(ofReport => ofReport)
+            .Where(report => report.SignedFileId is not null)];
 
-        return issue is null
-            ? null
-            : new ReportIssue(Stated(issue.TituloRelatorio), Stated(issue.Conclusao));
+        HashSet<Guid> live = signed.Count == 0 ? [] : await LiveFilesAmongAsync(signed, cancellationToken);
+
+        List<ReportReading> readings = [];
+
+        foreach (List<CompanyReportRow> ofReport in issues)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            CompanyReportRow? servable = ofReport
+                .FirstOrDefault(report => report.SignedFileId is Guid fileId && live.Contains(fileId));
+
+            SignedReportFindings findings = servable is null
+                ? SignedReportFindings.None
+                : await FindingsOfAsync(servable.SignedFileId!.Value, cancellationToken);
+
+            CompanyReportRow shown = servable ?? ofReport[0];
+
+            readings.Add(new ReportReading(
+                shown.Identification!.Trim(),
+                shown.IssueDate,
+                findings.Chromatography,
+                findings.PhysicalChemical)
+            {
+                Origin = servable is null
+                    ? null
+                    : new SignedReportOrigin(
+                        servable.Cnpj,
+                        servable.Id,
+                        servable.SignedFileId!.Value,
+                        findings.Outcome)
+            });
+        }
+
+        return readings;
     }
 
     public async Task<Page<LabReport>> ListReportsAsync(
         CompanyScope scope,
         string? quoteCode,
+        string? laboratory,
         PageRequest page,
         CancellationToken cancellationToken)
     {
@@ -134,6 +190,9 @@ public sealed class AutoLabReportIssueRepository : IReportIssueRepository
         if (quoteCode is not null)
             authorized = authorized.Where(report => report.QuoteCode is not null
                 && string.Equals(report.QuoteCode.Trim(), quoteCode.Trim(), StringComparison.OrdinalIgnoreCase));
+
+        if (laboratory is not null)
+            authorized = await OfLaboratoryAsync([.. authorized], laboratory, cancellationToken);
 
         Page<CompanyReportRow> reports = Page<CompanyReportRow>.Of(
             authorized
@@ -150,6 +209,8 @@ public sealed class AutoLabReportIssueRepository : IReportIssueRepository
 
             if (shown is null) continue;
 
+            RememberLaboratory(report.Id, shown.Nome);
+
             listed.Add(new LabReport(
                 report.Id,
                 Stated(report.Identification),
@@ -158,7 +219,7 @@ public sealed class AutoLabReportIssueRepository : IReportIssueRepository
                 Stated(shown.IDAmostra),
                 Stated(shown.Nome),
                 Stated(shown.ClienteSolicitante),
-                Stated(shown.SituacaoRelatorio),
+                SituationOf(report.Id, shown.SituacaoRelatorio),
                 shown.DataFinalProgramadaCliente,
                 report.IssueDate,
                 report.PublicationDate,
@@ -166,6 +227,19 @@ public sealed class AutoLabReportIssueRepository : IReportIssueRepository
         }
 
         return reports.WithItems<LabReport>(listed);
+    }
+
+    public async Task<IReadOnlyList<string>> ListLaboratoriesAsync(
+        CompanyScope scope,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+
+        Dictionary<Guid, string?> laboratories = await LaboratoriesOfAsync(
+            await AuthorizedReportsAsync(scope, cancellationToken),
+            cancellationToken);
+
+        return LaboratoryName.Distinct(laboratories.Values);
     }
 
     public async Task<SignedReportDocument?> GetSignedDocumentOfReportAsync(
@@ -231,6 +305,57 @@ public sealed class AutoLabReportIssueRepository : IReportIssueRepository
             cancellationToken)];
     }
 
+    private async Task<List<CompanyReportRow>> OfLaboratoryAsync(
+        IReadOnlyCollection<CompanyReportRow> reports,
+        string laboratory,
+        CancellationToken cancellationToken)
+    {
+        Dictionary<Guid, string?> laboratories = await LaboratoriesOfAsync(reports, cancellationToken);
+
+        return [.. reports.Where(report => LaboratoryName.Matches(laboratories[report.Id], laboratory))];
+    }
+
+    private async Task<Dictionary<Guid, string?>> LaboratoriesOfAsync(
+        IEnumerable<CompanyReportRow> reports,
+        CancellationToken cancellationToken)
+    {
+        Dictionary<Guid, string?> laboratories = [];
+        List<Guid> unknown = [];
+
+        foreach (Guid reportId in reports.Select(report => report.Id).Distinct())
+        {
+            if (_findings.TryGetValue((LaboratoryCacheKey, reportId), out string? known))
+                laboratories[reportId] = LaboratoryName.Stated(known);
+            else
+            {
+                laboratories[reportId] = null;
+                unknown.Add(reportId);
+            }
+        }
+
+        if (unknown.Count == 0) return laboratories;
+
+        List<ReportLaboratoryRow> rows = await AutoLabFetch.BoundedListInChunksAsync(
+            unknown,
+            _limits,
+            (chunk, rowLimit) => AutoLabQueries.LaboratoriesOfReports(_database, chunk, rowLimit),
+            Unavailable,
+            cancellationToken);
+
+        foreach (ReportLaboratoryRow row in rows.DistinctBy(row => row.ReportId))
+        {
+            RememberLaboratory(row.ReportId, row.Laboratory);
+            laboratories[row.ReportId] = LaboratoryName.Stated(row.Laboratory);
+        }
+
+        return laboratories;
+    }
+
+    private void RememberLaboratory(Guid reportId, string? laboratory)
+    {
+        _findings.Set((LaboratoryCacheKey, reportId), laboratory ?? string.Empty, FindingsLifetime);
+    }
+
     private async Task<ReportViewRow?> ViewRowOfAsync(Guid reportId, CancellationToken cancellationToken)
     {
         List<ReportViewRow> found = await AutoLabFetch.ListAsync(
@@ -260,6 +385,52 @@ public sealed class AutoLabReportIssueRepository : IReportIssueRepository
         {
             throw Unavailable("O arquivo assinado do AutoLAB não pôde ser lido.", exception);
         }
+    }
+
+    private async Task<SignedReportFindings> FindingsOfAsync(Guid fileId, CancellationToken cancellationToken)
+    {
+        (string, Guid) key = (FindingsCacheKey, fileId);
+
+        if (_findings.TryGetValue(key, out SignedReportFindings? known) && known is not null) return known;
+
+        SignedReportDocument? document;
+
+        try
+        {
+            document = await DocumentOfAsync(fileId, cancellationToken);
+        }
+        catch (ReportDocumentSourceUnavailableException)
+        {
+            return SignedReportFindings.Unreadable;
+        }
+
+        SignedReportFindings findings = document is null
+            ? SignedReportFindings.Unreadable
+            : SignedReportText.Read(document.Content);
+
+        _findings.Set(key, findings, FindingsLifetime);
+
+        return findings;
+    }
+
+    private ReportSituation? SituationOf(Guid reportId, string? situacaoRelatorio)
+    {
+        ReportSituation? situation = AutoLabReportSituation.Of(situacaoRelatorio);
+
+        if (situation != ReportSituation.Unrecognized) return situation;
+
+        (string, string) warned = (UnrecognizedSituationCacheKey, situacaoRelatorio!.Trim().ToUpperInvariant());
+
+        if (_findings.TryGetValue(warned, out _)) return situation;
+
+        _findings.Set(warned, true, FindingsLifetime);
+
+        _logger.LogWarning(
+            "A situacao de laudo {SituacaoRelatorio} do relatorio {ReportId} nao tem traducao no portal e sera exibida como nao reconhecida.",
+            situacaoRelatorio,
+            reportId);
+
+        return situation;
     }
 
     private static string? Stated(string? value)

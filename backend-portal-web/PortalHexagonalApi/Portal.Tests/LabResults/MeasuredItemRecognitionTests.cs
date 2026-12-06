@@ -1,4 +1,3 @@
-using Portal.Application.LabResults.Exceptions;
 using Portal.Domain.LabResults;
 
 using Xunit;

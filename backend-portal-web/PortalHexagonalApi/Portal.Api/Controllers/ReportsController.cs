@@ -40,10 +40,13 @@ public sealed class ReportsController(
     public Task<IActionResult> List(
         [FromQuery] PageQuery paging,
         [FromQuery] string? quoteCode,
+        [FromQuery] string? laboratory,
         CancellationToken cancellationToken)
     {
         if (!paging.TryToRequest(out PageRequest request))
             return Task.FromResult(this.InvalidPage());
+
+        string? wantedLaboratory = LaboratoryName.Stated(laboratory);
 
         // No AutoLAB, quoteCode filtra pelo campo quoteCode do proprio relatorio (OrcamentoCRM
         // exato, dentro do escopo de visibilidade). Nao e o codigo publico do orcamento; o
@@ -51,7 +54,8 @@ public sealed class ReportsController(
         if (UsesAutoLab)
             return AnswerAutoLabAsync(async scope =>
             {
-                Page<LabReport> page = await autoLabReports.ListReportsAsync(scope, quoteCode, request, cancellationToken);
+                Page<LabReport> page = await autoLabReports.ListReportsAsync(
+                    scope, quoteCode, wantedLaboratory, request, cancellationToken);
                 PageQuery.WriteHeaders(Response, page);
                 return Ok(page.Items.Select(ReportResponse.From));
             });
@@ -70,9 +74,30 @@ public sealed class ReportsController(
                     : await springReports.GetPublishedOfQuoteAsync(quote.Id, cancellationToken);
                 published = conclusion?.Reports ?? [];
             }
+            if (wantedLaboratory is not null)
+                published = [.. published.Where(report => LaboratoryName.Matches(report.Laboratory, wantedLaboratory))];
             Page<PublishedReport> page = Page<PublishedReport>.Of(published, request);
             PageQuery.WriteHeaders(Response, page);
             return Ok(page.Items.Select(ReportResponse.From));
+        });
+    }
+
+    [HttpGet("laboratories")]
+    [ProducesResponseType(typeof(IReadOnlyList<string>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status502BadGateway)]
+    public Task<IActionResult> ListLaboratories(CancellationToken cancellationToken)
+    {
+        if (UsesAutoLab)
+            return AnswerAutoLabAsync(async scope =>
+                Ok(await autoLabReports.ListLaboratoriesAsync(scope, cancellationToken)));
+
+        return AnswerAsync(async () =>
+        {
+            if (!UsesSpring) return this.ReportDocumentSourceUnavailable();
+            IReadOnlyList<PublishedReport> published = await springReports.ListPublishedAsync(cancellationToken);
+            return Ok(LaboratoryName.Distinct(published.Select(report => report.Laboratory)));
         });
     }
 
@@ -89,13 +114,14 @@ public sealed class ReportsController(
         if (UsesAutoLab)
             return AnswerAutoLabAsync(async scope =>
             {
-                // Resolve the authorized quote first; an arbitrary quote code must not select another quote's reports.
+                // Resolve primeiro o orcamento autorizado: um codigo de orcamento arbitrario
+                // nao pode selecionar os laudos de outro orcamento.
                 Quote? quote = await quotes.GetQuoteByIdAsync(quoteId, cancellationToken);
                 if (quote is null) return this.QuoteNotFound();
                 // O AutoLAB conhece o orcamento pela chave de laboratorio, e nao pelo codigo publico.
                 // Sem chave valida nao ha relatorio a pedir, e o AutoLAB nem e consultado.
                 Page<LabReport> page = quote.LaboratoryKey is { } key
-                    ? await autoLabReports.ListReportsAsync(scope, key.Value, request, cancellationToken)
+                    ? await autoLabReports.ListReportsAsync(scope, key.Value, null, request, cancellationToken)
                     : Page<LabReport>.Empty(request);
                 PageQuery.WriteHeaders(Response, page);
                 return page.TotalCount == 0

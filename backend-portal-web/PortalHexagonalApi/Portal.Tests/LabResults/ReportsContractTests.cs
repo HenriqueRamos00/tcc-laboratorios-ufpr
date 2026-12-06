@@ -77,6 +77,34 @@ public sealed class ReportsContractTests : IClassFixture<RunningPortal>
     }
 
     [Fact]
+    public async Task TheLaboratoryFiltersTheListingAndItsTotal()
+    {
+        HttpResponseMessage ofOils = await _portal.CreateClient()
+            .GetAsync("/api/reports?laboratory=%C3%93leos&page=1&pageSize=2");
+        HttpResponseMessage ofUnknown = await _portal.CreateClient()
+            .GetAsync("/api/reports?laboratory=Alta%20Tens%C3%A3o");
+        HttpResponseMessage blank = await _portal.CreateClient().GetAsync("/api/reports?laboratory=%20");
+        JsonArray reports = JsonNode.Parse(await ofOils.Content.ReadAsStringAsync())!.AsArray();
+
+        Assert.Equal("9", string.Join(",", ofOils.Headers.GetValues("X-Total-Count")));
+        Assert.Equal(2, reports.Count);
+        Assert.All(reports, report => Assert.Equal("Óleos", (string?)report!["laboratory"]));
+        Assert.Equal("0", string.Join(",", ofUnknown.Headers.GetValues("X-Total-Count")));
+        Assert.Empty(JsonNode.Parse(await ofUnknown.Content.ReadAsStringAsync())!.AsArray());
+        Assert.Equal("9", string.Join(",", blank.Headers.GetValues("X-Total-Count")));
+    }
+
+    [Fact]
+    public async Task TheLaboratoriesOfTheReportsOfTheCompanyAreListed()
+    {
+        HttpResponseMessage response = await _portal.CreateClient().GetAsync("/api/reports/laboratories");
+        JsonArray laboratories = JsonNode.Parse(await response.Content.ReadAsStringAsync())!.AsArray();
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(["Óleos"], laboratories.Select(laboratory => (string?)laboratory));
+    }
+
+    [Fact]
     public async Task AnInvalidPageIsABadRequest()
     {
         HttpResponseMessage response = await _portal.CreateClient().GetAsync("/api/reports?pageSize=0");

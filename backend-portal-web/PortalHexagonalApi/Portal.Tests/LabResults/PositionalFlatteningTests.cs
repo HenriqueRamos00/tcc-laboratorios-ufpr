@@ -1,5 +1,6 @@
 using Portal.Api.LabResults;
 using Portal.Application.LabResults;
+using Portal.Application.ReportDocuments;
 using Portal.Domain.LabResults;
 
 using Xunit;
@@ -163,14 +164,63 @@ public sealed class PositionalFlatteningTests
     }
 
     [Fact]
-    public void ClassificationAndConformityComeOutNullWhileTheStandardHasNotMigrated()
+    public void ClassificationAndConformityComeOutNullWithoutAReportResult()
     {
         HealthIndicatorsResponse response = Flatten(
             PhysicalChemicalAnalysis("01351/2026-004", new DateTime(2026, 7, 6)));
 
         Assert.Null(response.PhysicalChemical.Conformity);
+        Assert.Null(response.PhysicalChemical.Verdict);
+        Assert.Null(response.DissolvedGases.Conformity);
         Assert.Null(response.Diagnosis);
         Assert.All(response.PhysicalChemical.Tests, test => Assert.Null(test.Classification));
+    }
+
+    [Theory]
+    [InlineData(Conformity.Normal, "normal")]
+    [InlineData(Conformity.Warning, "alerta")]
+    [InlineData(Conformity.NonConforming, "nao-conforme")]
+    [InlineData(null, null)]
+    public void TheConformityFollowsTheColorOfTheReportAndNeverItsLabel(Conformity? read, string? conformity)
+    {
+        HealthIndicatorsResponse response = FlattenWithResults("NORMAL", "NORMAL", conformity: read);
+
+        Assert.Equal(conformity, response.PhysicalChemical.Conformity);
+        Assert.Equal(conformity, response.DissolvedGases.Conformity);
+        Assert.Equal("NORMAL", response.DissolvedGases.Verdict);
+    }
+
+    [Fact]
+    public void EveryReportTravelsWithItsIdentificationDateLabelAndParagraphs()
+    {
+        HealthIndicatorsResponse response = FlattenWithResults(
+            null,
+            "Descarga elétrica",
+            gasConformity: Conformity.NonConforming,
+            gasReports:
+            [
+                new ReportConclusion(
+                    "LACTEC-00002/2026",
+                    new DateTime(2026, 9, 24, 15, 30, 0),
+                    "Descarga elétrica",
+                    Conformity.NonConforming,
+                    "LAUDO DA ANÁLISE CROMATOGRÁFICA",
+                    ["Primeiro parágrafo.", "Segundo parágrafo."]),
+                new ReportConclusion("LACTEC-00001/2026", new DateTime(2026, 7, 28), null, null, null, [])
+            ]);
+
+        Assert.Equal(
+            ["LACTEC-00002/2026", "LACTEC-00001/2026"],
+            response.DissolvedGases.Reports.Select(report => report.Identification));
+        PublishedReportResponse latest = response.DissolvedGases.Reports[0];
+        Assert.Equal("2026-09-24", latest.Date);
+        Assert.Equal("Descarga elétrica", latest.ResultLabel);
+        Assert.Equal("LAUDO DA ANÁLISE CROMATOGRÁFICA", latest.Title);
+        Assert.Equal(["Primeiro parágrafo.", "Segundo parágrafo."], latest.Paragraphs);
+        Assert.Null(response.DissolvedGases.Reports[1].Title);
+        Assert.Empty(response.PhysicalChemical.Reports);
+        Assert.Equal("nao-conforme", response.DissolvedGases.Conformity);
+        Assert.Null(response.PhysicalChemical.Conformity);
     }
 
     /// <summary>
@@ -280,6 +330,34 @@ public sealed class PositionalFlatteningTests
                         ((MeasuredValue.UninterpretedText)measurement.Value).OriginalText,
                         analysis.ProtocoloLactec)))],
                 []),
+            "opaque-identifier");
+    }
+
+    private static HealthIndicatorsResponse FlattenWithResults(
+        string? physicalChemicalResult,
+        string? gasResult,
+        Conformity? conformity = null,
+        Conformity? gasConformity = null,
+        IReadOnlyList<ReportConclusion>? gasReports = null)
+    {
+        SampleAnalysis analysis = GasAnalysis("01417/2026-001", new DateTime(2026, 9, 24));
+
+        return PositionalFlattening.Flatten(
+            new SampleHealthIndicators(
+                analysis.SerialNumber,
+                analysis.Identification,
+                AnalysisSeries.Build(analysis.EquipmentKey, []),
+                AnalysisSeries.Build(analysis.EquipmentKey, [analysis]),
+                null,
+                [],
+                [])
+            {
+                PhysicalChemicalResult = physicalChemicalResult,
+                PhysicalChemicalConformity = conformity,
+                GasResult = gasResult,
+                GasConformity = gasConformity ?? conformity,
+                GasReports = gasReports ?? []
+            },
             "opaque-identifier");
     }
 }

@@ -30,6 +30,7 @@ public static class PositionalFlattening
             SelectedAnalysis = FindSelectedAnalysis(indicators.SelectedAnalysis),
             PhysicalChemical = BuildPhysicalChemicalBlock(indicators),
             DissolvedGases = BuildGasBlock(indicators),
+            OilType = new OilTypeResponse { Kind = indicators.Oil.Kind, Reported = indicators.Oil.Reported },
             Diagnosis = null,
             UnreadableResults = [.. indicators.UnreadableResults.Select(measuredItem =>
                 new UnreadableResultResponse
@@ -76,22 +77,31 @@ public static class PositionalFlattening
 
         return new PhysicalChemicalBlockResponse
         {
-            Conformity = null,
-            Verdict = null,
+            Conformity = ConformityText.Of(indicators.PhysicalChemicalConformity),
+            Verdict = indicators.PhysicalChemicalResult,
             NominalVoltage = string.IsNullOrWhiteSpace(indicators.NominalVoltage) ? null : indicators.NominalVoltage,
             Columns = BuildColumns(series),
             Analyses = BuildReadings(series),
             Tests = [.. series.ItemsOf(MeasuredItemKind.PhysicalChemicalProperty)
-                .Select(measuredItem => new PhysicalChemicalTestResponse
-                {
-                    Key = measuredItem.Code,
-                    Name = measuredItem.Label,
-                    Method = measuredItem.TestMethod,
-                    Limit = measuredItem.RegulatoryLimit,
-                    ValuesByAnalysis = BuildItemValues(series, measuredItem.Code),
-                    Classification = null
-                })],
-            Report = ReportOf(indicators.PhysicalChemicalReport)
+                .Select(measuredItem => TestOf(series, measuredItem, indicators.Oil.LimitOf(measuredItem)))],
+            Reports = ReportsOf(indicators.PhysicalChemicalReports)
+        };
+    }
+
+    private static PhysicalChemicalTestResponse TestOf(
+        AnalysisSeries series,
+        MeasuredItem measuredItem,
+        PhysicalChemicalLimit limit)
+    {
+        return new PhysicalChemicalTestResponse
+        {
+            Key = measuredItem.Code,
+            Name = measuredItem.Label,
+            Method = measuredItem.TestMethod,
+            Limit = limit.Value,
+            LimitAbsence = limit.Absence,
+            ValuesByAnalysis = BuildItemValues(series, measuredItem.Code),
+            Classification = null
         };
     }
 
@@ -103,8 +113,8 @@ public static class PositionalFlattening
 
         return new DissolvedGasBlockResponse
         {
-            Conformity = null,
-            Verdict = null,
+            Conformity = ConformityText.Of(indicators.GasConformity),
+            Verdict = indicators.GasResult,
             AnalysisDates = [.. series.Readings.Select(DateOf)],
             Analyses = BuildReadings(series),
             Gases = [.. gases.Concat(totalizers).Select(measuredItem => new DissolvedGasResponse
@@ -114,17 +124,21 @@ public static class PositionalFlattening
                 Formula = measuredItem.Formula,
                 Results = BuildItemValues(series, measuredItem.Code)
             })],
-            Report = ReportOf(indicators.GasReport)
+            Reports = ReportsOf(indicators.GasReports)
         };
     }
 
-    private static TestReportResponse ReportOf(ReportIssue? issue)
+    private static IReadOnlyList<PublishedReportResponse> ReportsOf(IReadOnlyList<ReportConclusion> conclusions)
     {
-        return new TestReportResponse
+        return [.. conclusions.Select(conclusion => new PublishedReportResponse
         {
-            Title = issue?.Title,
-            Paragraphs = issue?.Paragraphs ?? []
-        };
+            Identification = conclusion.Identification,
+            Date = WireDate.From(conclusion.Date),
+            ResultLabel = conclusion.ResultLabel,
+            Conformity = ConformityText.Of(conclusion.Conformity),
+            Title = conclusion.Title,
+            Paragraphs = conclusion.Paragraphs
+        })];
     }
 
     /// <summary>

@@ -78,17 +78,17 @@ export interface PipelineGroup {
 }
 
 export const PIPELINE_GROUPS: readonly PipelineGroup[] = [
-  { key: 'proposta', title: 'Status da Proposta', icon: 'description', de: 0, ate: 6 },
+  { key: 'proposta', title: 'Status da proposta', icon: 'description', de: 0, ate: 6 },
   {
     key: 'amostras',
-    title: 'Etapas da Análise Técnica das amostras',
+    title: 'Etapas da análise técnica das amostras',
     icon: 'science',
     de: 6,
     ate: 9,
   },
   {
     key: 'laboratorio',
-    title: 'Procedimento dos Laboratórios',
+    title: 'Procedimento dos laboratórios',
     icon: 'biotech',
     de: 9,
     ate: 13,

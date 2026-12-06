@@ -1,4 +1,4 @@
-// Termo de Aceite (Anexo II da proposta): HU-09.
+// Termo de aceite (Anexo II da proposta): HU-09.
 
 export const INVOICE_EMAIL_COUNT = { min: 2, max: 5 } as const;
 

@@ -112,21 +112,21 @@
             </div>
 
             <div class="flex min-w-0 flex-col gap-1">
-              <span class="text-xs/[inherit] text-lactec-muted">Nome da Proposta</span>
+              <span class="text-xs/[inherit] text-lactec-muted">Nome da proposta</span>
               <span class="font-semibold wrap-break-word hyphens-auto text-lactec-ink">{{ quote.proposalName }}</span>
             </div>
             <div class="flex min-w-0 flex-col gap-1">
-              <span class="text-xs/[inherit] text-lactec-muted">Contato Externo</span>
+              <span class="text-xs/[inherit] text-lactec-muted">Contato externo</span>
               <span class="font-semibold wrap-break-word hyphens-auto text-lactec-ink">{{ quote.externalContact }}</span>
             </div>
 
             <div class="flex min-w-0 flex-col gap-1">
-              <span class="text-xs/[inherit] text-lactec-muted">Data de Criação</span>
+              <span class="text-xs/[inherit] text-lactec-muted">Data de criação</span>
               <span class="font-semibold wrap-break-word hyphens-auto text-lactec-ink">{{ quote.createdAt }}</span>
             </div>
             @if (quote.estimatedValue) {
               <div class="flex min-w-0 flex-col gap-1">
-                <span class="text-xs/[inherit] text-lactec-muted">Valor Estimado</span>
+                <span class="text-xs/[inherit] text-lactec-muted">Valor estimado</span>
                 <span class="font-semibold wrap-break-word hyphens-auto text-lactec-ink">{{ quote.estimatedValue }}</span>
               </div>
             }
@@ -140,7 +140,7 @@
               class="quote-card-action"
               (click)="checkStatus(quote)"
             >
-              Verificar Status
+              Verificar status
             </button>
             <!-- Nas três primeiras etapas ainda não existe proposta escrita: o
                  que há para mostrar é a situação, e um link para o orçamento
@@ -152,7 +152,7 @@
                 class="quote-card-action"
                 [routerLink]="['/cliente/quotes', quote.id]"
               >
-                Visualizar Orçamento
+                Visualizar orçamento
               </a>
             }
           </div>

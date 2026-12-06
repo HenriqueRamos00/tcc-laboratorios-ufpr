@@ -1,5 +1,4 @@
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -48,7 +47,7 @@ public sealed class PortalSourceRegistrationTests
         using ServiceProvider provider = services.BuildServiceProvider();
         using IServiceScope scope = provider.CreateScope();
 
-        Assert.Equal(typeof(BackendLabClientDecisionRecording), services.Last(item =>
+        Assert.Equal(typeof(ForwardedClientDecisionRecording), services.Last(item =>
             item.ServiceType == typeof(IForRecordingClientDecisions)).ImplementationType);
         Assert.IsType<SpringClientDecisionSubmission>(
             scope.ServiceProvider.GetRequiredService<IClientDecisionSubmission>());

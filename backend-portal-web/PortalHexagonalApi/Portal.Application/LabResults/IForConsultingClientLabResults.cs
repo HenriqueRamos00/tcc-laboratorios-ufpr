@@ -1,5 +1,5 @@
 using Portal.Application.Paging;
-using Portal.Domain.LabResults;
+using Portal.Application.ReportDocuments;
 
 namespace Portal.Application.LabResults;
 
@@ -21,6 +21,10 @@ public interface IForConsultingClientLabResults
     Task<Stream?> GetReportFileAsync(
         string equipmentId,
         string reportId,
+        CancellationToken cancellationToken);
+
+    Task<EquipmentReportArchive?> OpenReportArchiveAsync(
+        string equipmentId,
         CancellationToken cancellationToken);
 
     Task<SampleHealthIndicators?> GetHealthIndicatorsAsync(
