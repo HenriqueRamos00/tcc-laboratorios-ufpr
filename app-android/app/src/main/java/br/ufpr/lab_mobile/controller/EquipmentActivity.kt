@@ -6,11 +6,14 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.TextView
 import androidx.activity.enableEdgeToEdge
+import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
 import androidx.core.widget.doAfterTextChanged
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.ConcatAdapter
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -23,12 +26,14 @@ import br.ufpr.lab_mobile.adapter.paintStatus
 import br.ufpr.lab_mobile.databinding.ActivityEquipmentBinding
 import br.ufpr.lab_mobile.databinding.EquipmentListHeaderBinding
 import br.ufpr.lab_mobile.model.Equipment
+import br.ufpr.lab_mobile.model.EquipmentStatus
 import br.ufpr.lab_mobile.model.OverallStatus
 import br.ufpr.lab_mobile.model.countByStatus
 import br.ufpr.lab_mobile.model.filterByStatus
 import br.ufpr.lab_mobile.model.filterEquipment
 import br.ufpr.lab_mobile.service.EquipmentApiService
 import br.ufpr.lab_mobile.service.EquipmentService
+import br.ufpr.lab_mobile.service.EquipmentStatusService
 import br.ufpr.lab_mobile.service.PagedList
 import br.ufpr.lab_mobile.service.RetrofitProvider
 import com.google.android.material.chip.Chip
@@ -40,9 +45,12 @@ class EquipmentActivity : PortalActivity() {
     private lateinit var binding: ActivityEquipmentBinding
     private lateinit var header: EquipmentListHeaderBinding
     private var portalDrawer: PortalDrawer? = null
+    private lateinit var equipmentService: EquipmentService
     private lateinit var equipment: PagedList<Equipment>
+    private val updatedStatuses = mutableMapOf<String, EquipmentStatus>()
     private var status: LoadStatus = LoadStatus.Loading
     private var requestJob: Job? = null
+    private var reloadPending = false
     private var savedListPosition: Parcelable? = null
     /** Situação escolhida no filtro; `null` é Todos. */
     private var statusFilter: OverallStatus? = null
@@ -65,9 +73,9 @@ class EquipmentActivity : PortalActivity() {
             insets
         }
         portalDrawer = PortalDrawer(this, PortalDestination.EQUIPMENT)
-        equipment = EquipmentService(
-            RetrofitProvider.retrofit(getString(R.string.api_base_url)).create(EquipmentApiService::class.java),
-        ).equipment()
+        val retrofit = RetrofitProvider.retrofit(getString(R.string.api_base_url))
+        equipmentService = EquipmentService(retrofit.create(EquipmentApiService::class.java))
+        equipment = equipmentService.equipment()
         binding.equipmentList.layoutManager = LinearLayoutManager(this)
         header = EquipmentListHeaderBinding.inflate(layoutInflater, binding.equipmentList, false)
         // The header scrolls with the cards so enlarged text and the keyboard leave every field reachable.
@@ -98,6 +106,19 @@ class EquipmentActivity : PortalActivity() {
         setUpStatusFilter(savedInstanceState?.getString(STATE_STATUS_FILTER)?.let(OverallStatus::valueOf))
         header.retry.setOnClickListener { loadEquipment() }
         loadEquipment()
+
+        val sync = EquipmentStatusSync(
+            EquipmentStatusService(retrofit),
+            render = ::renderSync,
+            updateEquipment = { id, status ->
+                if (updatedStatuses.put(id, status) != status) render()
+            },
+            reloadEquipment = { loadEquipment(reload = true) },
+        )
+        header.syncEquipment.setOnClickListener { lifecycleScope.launch { sync.start() } }
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) { sync.observe() }
+        }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -109,22 +130,54 @@ class EquipmentActivity : PortalActivity() {
         super.onSaveInstanceState(outState)
     }
 
-    /** Lê as páginas que faltam; depois de uma falha, continua de onde parou. */
-    private fun loadEquipment() {
-        requestJob?.cancel()
-        status = LoadStatus.Loading
-        render()
+    private fun loadEquipment(reload: Boolean = false) {
+        if (requestJob?.isActive == true) {
+            if (reload) reloadPending = true
+            return
+        }
+
+        val next = if (reload) equipmentService.equipment() else equipment
+        val silent = reload && equipment.items.isNotEmpty()
+        val statusesBeforeReload = if (reload) updatedStatuses.toMap() else emptyMap()
+        if (!silent) {
+            equipment = next
+            status = LoadStatus.Loading
+            render()
+        }
         requestJob = lifecycleScope.launch {
-            status = try {
-                equipment.loadRemaining(::render)
-                LoadStatus.Complete
+            try {
+                if (silent) next.loadRemaining() else next.loadRemaining(::render)
+                equipment = next
+                // A lista nova já inclui os avisos anteriores ao pedido. Os que chegaram durante a leitura ainda valem.
+                if (reload) updatedStatuses.entries.removeAll { (id, value) -> statusesBeforeReload[id] === value }
+                status = LoadStatus.Complete
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                loadFailure(error, R.string.equipment_loading_error, hasSession = sessions.current != null)
+                if (!silent) status = loadFailure(error, R.string.equipment_loading_error, hasSession = sessions.current != null)
             }
             render()
+            if (reloadPending) {
+                reloadPending = false
+                requestJob = null
+                loadEquipment(reload = true)
+            }
         }
+    }
+
+    private fun renderSync(state: EquipmentStatusSyncState) {
+        val progress = state.progress
+        header.syncEquipment.isVisible = state.available
+        header.syncEquipment.isEnabled = state.available && !state.busy
+        header.syncEquipment.text = when {
+            progress != null && progress.total > 0 -> getString(R.string.equipment_sync_progress, progress.done, progress.total)
+            state.busy -> getString(R.string.equipment_sync_updating)
+            else -> getString(R.string.equipment_sync_action)
+        }
+        header.syncMessage.isVisible = state.message != null
+        header.syncMessage.text = state.message?.let(::getString)
+        val messageColor = if (state.message == R.string.equipment_sync_error) R.color.lactec_danger_ink else R.color.lactec_muted
+        header.syncMessage.setTextColor(ContextCompat.getColor(this, messageColor))
     }
 
     private fun setUpStatusFilter(restored: OverallStatus?) {
@@ -151,7 +204,9 @@ class EquipmentActivity : PortalActivity() {
 
     /** Redesenha a tela a partir do que já chegou, da situação da leitura, da busca e do filtro. */
     private fun render() {
-        val loaded = equipment.items
+        val loaded = equipment.items.map { item ->
+            updatedStatuses[item.id]?.let { item.copy(status = it) } ?: item
+        }
         val searched = filterEquipment(loaded, header.search.text?.toString().orEmpty())
         // Lista sem nenhuma situação vem de uma fonte que não a informa: não há o que filtrar.
         val filterShown = loaded.any { it.overallStatus != null }

@@ -114,6 +114,11 @@
     <string name="nav_reports">Relatórios</string>
     <string name="nav_equipment">Equipamentos</string>
     <string name="equipment_list_title">Listagem de equipamentos</string>
+    <string name="equipment_sync_action">Atualizar situações</string>
+    <string name="equipment_sync_updating">Atualizando…</string>
+    <string name="equipment_sync_progress">Atualizando… %1$d de %2$d</string>
+    <string name="equipment_sync_nothing_pending">Nenhum equipamento pendente de atualização.</string>
+    <string name="equipment_sync_error">Não foi possível atualizar todas as situações. Tente novamente.</string>
     <string name="equipment_search_hint">Buscar por Número de Série ou TAG</string>
     <string name="equipment_serial_number">Número de Série</string>
     <string name="equipment_tag">TAG</string>

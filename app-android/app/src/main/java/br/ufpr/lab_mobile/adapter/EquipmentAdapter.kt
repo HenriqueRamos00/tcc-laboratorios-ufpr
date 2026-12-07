@@ -7,6 +7,7 @@ import android.widget.TextView
 import androidx.annotation.ColorRes
 import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
+import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.RecyclerView
 import br.ufpr.lab_mobile.R
 import br.ufpr.lab_mobile.databinding.ItemEquipmentBinding
@@ -15,7 +16,28 @@ import br.ufpr.lab_mobile.model.OverallStatus
 import com.google.android.material.chip.Chip
 
 class EquipmentAdapter(private val onViewEquipment: (Equipment) -> Unit) :
-    GrowingListAdapter<Equipment, EquipmentAdapter.EquipmentViewHolder>() {
+    RecyclerView.Adapter<EquipmentAdapter.EquipmentViewHolder>() {
+    private var items: List<Equipment> = emptyList()
+
+    override fun getItemCount() = items.size
+
+    fun show(newItems: List<Equipment>) {
+        val previous = items
+        if (previous == newItems) return
+        items = newItems
+        if (newItems.size > previous.size && newItems.subList(0, previous.size) == previous) {
+            notifyItemRangeInserted(previous.size, newItems.size - previous.size)
+            return
+        }
+        DiffUtil.calculateDiff(object : DiffUtil.Callback() {
+            override fun getOldListSize() = previous.size
+            override fun getNewListSize() = newItems.size
+            override fun areItemsTheSame(oldItemPosition: Int, newItemPosition: Int) =
+                previous[oldItemPosition].id == newItems[newItemPosition].id
+            override fun areContentsTheSame(oldItemPosition: Int, newItemPosition: Int) =
+                previous[oldItemPosition] == newItems[newItemPosition]
+        }, false).dispatchUpdatesTo(this)
+    }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) = EquipmentViewHolder(
         ItemEquipmentBinding.inflate(LayoutInflater.from(parent.context), parent, false),
