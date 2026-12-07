@@ -6,6 +6,10 @@ data class LoginRequest(val email: String, val password: String) {
     override fun toString() = "LoginRequest(password=[REDACTED])"
 }
 
+data class PasswordRecoveryRequest(val email: String) {
+    override fun toString() = "PasswordRecoveryRequest(email=[REDACTED])"
+}
+
 data class LoginResponse(
     @SerializedName("Token") val accessToken: String?,
     val tokenType: String?,

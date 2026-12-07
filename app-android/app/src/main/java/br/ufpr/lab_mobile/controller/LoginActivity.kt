@@ -6,6 +6,7 @@ import android.os.Bundle
 import android.view.View
 import android.view.inputmethod.InputMethodManager
 import androidx.activity.enableEdgeToEdge
+import androidx.annotation.StringRes
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.getSystemService
 import androidx.core.view.ViewCompat
@@ -39,7 +40,11 @@ class LoginActivity : AppCompatActivity() {
         loginService = LoginService(portalApplication.loginApi)
         binding.loginButton.setOnClickListener { submit() }
         binding.forgotPassword.setOnClickListener {
-            showMessage(getString(R.string.password_recovery_unavailable))
+            startActivity(
+                Intent(this, PasswordRecoveryActivity::class.java)
+                    .putExtra(PasswordRecoveryActivity.EXTRA_EMAIL, binding.email.text?.toString().orEmpty().trim())
+                    .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            )
         }
         if (intent.getBooleanExtra(EXTRA_SESSION_EXPIRED, false)) showMessage(getString(R.string.session_expired))
         restoreSession()
@@ -100,11 +105,7 @@ class LoginActivity : AppCompatActivity() {
     }
 
     private fun showValidation(error: LoginInputError) {
-        binding.emailLayout.error = when (error.emailError) {
-            EmailError.REQUIRED -> getString(R.string.required_email)
-            EmailError.INVALID -> getString(R.string.invalid_email)
-            null -> null
-        }
+        binding.emailLayout.error = error.emailError?.message?.let(::getString)
         binding.passwordLayout.error =
             if (error.passwordMissing) getString(R.string.required_password) else null
         (if (error.emailError != null) binding.email else binding.password).requestFocus()
@@ -123,6 +124,7 @@ class LoginActivity : AppCompatActivity() {
 
     private fun setLoading(loading: Boolean) {
         binding.loginButton.isEnabled = !loading
+        binding.forgotPassword.isEnabled = !loading
         binding.email.isEnabled = !loading
         binding.password.isEnabled = !loading
         binding.keepConnected.isEnabled = !loading
@@ -147,17 +149,28 @@ class LoginActivity : AppCompatActivity() {
 }
 
 internal data class LoginInputError(val emailError: EmailError?, val passwordMissing: Boolean)
-internal enum class EmailError { REQUIRED, INVALID }
 
-internal fun validateLogin(email: String, password: String): LoginInputError? {
+internal enum class EmailError(@get:StringRes val message: Int) {
+    REQUIRED(R.string.required_email),
+    INVALID(R.string.invalid_email),
+}
+
+private val emailPattern = Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")
+
+internal fun validateEmail(email: String): EmailError? {
     val normalizedEmail = email.trim()
-    val emailError = when {
+    return when {
         normalizedEmail.isEmpty() -> EmailError.REQUIRED
-        !Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$").matches(normalizedEmail) -> EmailError.INVALID
+        !emailPattern.matches(normalizedEmail) -> EmailError.INVALID
         else -> null
     }
-    return if (emailError != null || password.isBlank()) {
-        LoginInputError(emailError, password.isBlank())
+}
+
+internal fun validateLogin(email: String, password: String): LoginInputError? {
+    val emailError = validateEmail(email)
+    val passwordMissing = password.isBlank()
+    return if (emailError != null || passwordMissing) {
+        LoginInputError(emailError, passwordMissing)
     } else null
 }
 

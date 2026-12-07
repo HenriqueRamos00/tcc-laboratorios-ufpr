@@ -15,7 +15,15 @@
     <string name="invalid_credentials">Credenciais inválidas</string>
     <string name="login_service_unavailable">O serviço de autenticação está indisponível. Tente novamente mais tarde.</string>
     <string name="login_loading_error">Não foi possível realizar o login. Verifique sua conexão e tente novamente.</string>
-    <string name="password_recovery_unavailable">A recuperação de senha ainda não está disponível no aplicativo.</string>
+    <string name="password_recovery_title">Recuperar senha</string>
+    <string name="password_recovery_instructions">Informe o e-mail da sua conta para receber um link de redefinição de senha.</string>
+    <string name="password_recovery_send">Enviar link</string>
+    <string name="password_recovery_sending">Enviando…</string>
+    <string name="password_recovery_sent_title">Confira seu e-mail</string>
+    <string name="password_recovery_sent_message">Se o endereço estiver cadastrado, você receberá um link para redefinir a senha no Portal do Cliente.</string>
+    <string name="password_recovery_error">Não foi possível solicitar a recuperação agora. Tente novamente em instantes.</string>
+    <string name="password_recovery_email_too_long">O e-mail deve ter no máximo 254 caracteres.</string>
+    <string name="password_recovery_back">Voltar ao login</string>
     <string name="copyright">2026 LACTEC</string>
     <string name="quotes_title">Orçamentos</string>
     <string name="quotes_greeting">Bom dia, Cliente</string>
