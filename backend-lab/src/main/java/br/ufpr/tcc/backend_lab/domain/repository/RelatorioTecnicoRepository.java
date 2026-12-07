@@ -64,6 +64,21 @@ public interface RelatorioTecnicoRepository extends JpaRepository<RelatorioTecni
             @Param("companyIds") Collection<Long> companyIds,
             @Param("validated") StatusValidacaoRelatorio validated);
 
+    // Todas as publicações válidas dos equipamentos nas empresas informadas. A situação do
+    // equipamento escolhe, em memória, a mais recente de cada tipo de análise do snapshot.
+    @Query("""
+            select r from RelatorioTecnico r
+            where r.validatedEquipmentId in :equipmentIds
+              and r.validatedCompany.ativo = true
+              and r.validatedCompany.id in :companyIds
+              and r.validationStatus = :validated and r.published = true
+              and exists (select d.id from DocumentoRelatorio d where d.id = r.id and d.pdfValido = true)
+            """)
+    List<RelatorioTecnico> buscarPublicacoesDosEquipamentos(
+            @Param("equipmentIds") Collection<Long> equipmentIds,
+            @Param("companyIds") Collection<Long> companyIds,
+            @Param("validated") StatusValidacaoRelatorio validated);
+
     // No histórico do equipamento, mantém a publicação mais recente de cada execução. Empresa e
     // orçamento são filtros opcionais; em empate de data, o maior ID vence.
     @Query(value = """

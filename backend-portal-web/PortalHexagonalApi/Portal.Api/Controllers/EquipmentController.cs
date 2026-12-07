@@ -37,6 +37,7 @@ public sealed class EquipmentController : ControllerBase
     private readonly IForConsultingEquipmentStatus _statuses;
     private readonly LabResultsOptions _labResultsOptions;
     private readonly PortalOptions _portalOptions;
+    private readonly TimeProvider _time;
 
     public EquipmentController(
         IForConsultingLabResults labResults,
@@ -45,8 +46,10 @@ public sealed class EquipmentController : ControllerBase
         IForArchivingEquipmentReports archives,
         IForConsultingEquipmentStatus statuses,
         LabResultsOptions labResultsOptions,
-        PortalOptions portalOptions)
+        PortalOptions portalOptions,
+        TimeProvider time)
     {
+        _time = time;
         _labResults = labResults;
         _clientResults = clientResults;
         _signedReports = signedReports;
@@ -72,19 +75,36 @@ public sealed class EquipmentController : ControllerBase
         if (!EquipmentSearch.TryCreate(searchText, out EquipmentSearch? search))
             return Task.FromResult(this.InvalidEquipmentSearch());
 
+        OverallStatus? wanted = null;
+
         if (statusText is not null)
         {
             if (!OverallStatusText.TryParse(statusText, out OverallStatus status))
                 return Task.FromResult(this.InvalidEquipmentStatus());
 
-            if (UsesClientBackend) return Task.FromResult(this.EquipmentStatusUnavailable());
+            wanted = status;
+        }
 
+        // A fonte do cliente calcula a situacao na propria consulta e filtra antes de paginar,
+        // entao nao ha projecao local a consultar nem fila de leitura de laudos.
+        if (UsesClientBackend)
+            return AnswerClientAsync(async () =>
+            {
+                Page<ClientEquipment> page = await _clientResults
+                    .ListEquipmentAsync(search, wanted, request, cancellationToken);
+                PageQuery.WriteHeaders(Response, page);
+                DateTime consultedAt = _time.GetUtcNow().UtcDateTime;
+                return Ok(page.Items.Select(equipment => ClientEquipmentResponseMapper.Listing(equipment, consultedAt)));
+            });
+
+        if (wanted is OverallStatus chosen)
+        {
             return AnswerAsync(async scope =>
             {
                 try
                 {
                     Page<EquipmentStatus> statusPage = await _statuses
-                        .ListAsync(scope, status, search, request, cancellationToken);
+                        .ListAsync(scope, chosen, search, request, cancellationToken);
 
                     PageQuery.WriteHeaders(Response, statusPage);
 
@@ -96,15 +116,6 @@ public sealed class EquipmentController : ControllerBase
                 }
             });
         }
-
-        if (UsesClientBackend)
-            return AnswerClientAsync(async () =>
-            {
-                Page<ClientEquipment> page = await _clientResults
-                    .ListEquipmentAsync(search, request, cancellationToken);
-                PageQuery.WriteHeaders(Response, page);
-                return Ok(page.Items.Select(ClientEquipmentResponseMapper.Listing));
-            });
 
         return AnswerAsync(async scope =>
         {
@@ -140,7 +151,9 @@ public sealed class EquipmentController : ControllerBase
         if (!EquipmentSearch.TryCreate(searchText, out EquipmentSearch? search))
             return Task.FromResult(this.InvalidEquipmentSearch());
 
-        if (UsesClientBackend) return Task.FromResult(this.EquipmentStatusUnavailable());
+        if (UsesClientBackend)
+            return AnswerClientAsync(async () => Ok(EquipmentStatusCountsResponse.From(
+                await _clientResults.CountEquipmentByStatusAsync(search, cancellationToken))));
 
         return AnswerAsync(async scope =>
         {

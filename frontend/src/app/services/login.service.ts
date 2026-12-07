@@ -122,8 +122,12 @@ export class LoginService {
     return request;
   }
 
-  canRenew(): boolean {
+  isLactecSession(): boolean {
     return this.clientClaims(tokenGetter(), true)?.authSource === 'lactec';
+  }
+
+  canRenew(): boolean {
+    return this.isLactecSession();
   }
 
   renewalDue(): boolean {

@@ -13,26 +13,38 @@ using Portal.Application.Visibility;
 
 namespace Portal.Api.Controllers;
 
+/// <summary>
+/// A situacao dos equipamentos e o pedido para atualiza-la. Com os laudos do AutoLAB a
+/// situacao vem da projecao local, preenchida por uma fila que le os PDFs assinados. Com a
+/// fonte do cliente a situacao e calculada na propria consulta: nao ha fila, e atualizar
+/// so pede a tela para consultar de novo.
+/// </summary>
 [ApiController]
 [NoStore]
 [Route("api/equipments")]
 public sealed class EquipmentStatusController : ControllerBase
 {
     private readonly IForConsultingLabResults _labResults;
+    private readonly IForConsultingClientLabResults _clientResults;
     private readonly IForConsultingEquipmentStatus _statuses;
     private readonly IReportLoad _load;
     private readonly LabResultsOptions _labResultsOptions;
     private readonly PortalOptions _portalOptions;
     private readonly ReportLoadOptions _loadOptions;
+    private readonly TimeProvider _time;
 
     public EquipmentStatusController(
         IForConsultingLabResults labResults,
+        IForConsultingClientLabResults clientResults,
         IForConsultingEquipmentStatus statuses,
         IReportLoad load,
         LabResultsOptions labResultsOptions,
         PortalOptions portalOptions,
-        ReportLoadOptions loadOptions)
+        ReportLoadOptions loadOptions,
+        TimeProvider time)
     {
+        _clientResults = clientResults;
+        _time = time;
         _loadOptions = loadOptions;
         _labResults = labResults;
         _statuses = statuses;
@@ -48,6 +60,22 @@ public sealed class EquipmentStatusController : ControllerBase
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> Get(string id, CancellationToken cancellationToken)
     {
+        if (UsesClientBackend)
+            return await AnswerClientAsync(async () =>
+            {
+                if (!OpaqueIdentifier.TryDecode(id, out string equipmentId))
+                    return this.UnreadableEquipmentIdentifier();
+
+                ClientEquipment? equipment = await _clientResults.GetEquipmentAsync(equipmentId, cancellationToken);
+
+                if (equipment is null) return this.EquipmentWithoutAnalysis();
+
+                EquipmentStatusResponse? status = ClientEquipmentResponseMapper.Status(
+                    equipment, _time.GetUtcNow().UtcDateTime);
+
+                return status is null ? NoContent() : Ok(status);
+            });
+
         if (!IsAvailable) return this.EquipmentStatusUnavailable();
 
         if (!OpaqueIdentifier.TryDecode(id, out string equipmentKey))
@@ -70,6 +98,17 @@ public sealed class EquipmentStatusController : ControllerBase
     [ProducesResponseType(StatusCodes.Status503ServiceUnavailable)]
     public async Task<IActionResult> Refresh(string id, CancellationToken cancellationToken)
     {
+        if (UsesClientBackend)
+            return await AnswerClientAsync(async () =>
+            {
+                if (!OpaqueIdentifier.TryDecode(id, out string equipmentId))
+                    return this.UnreadableEquipmentIdentifier();
+
+                return await _clientResults.GetEquipmentAsync(equipmentId, cancellationToken) is null
+                    ? this.EquipmentWithoutAnalysis()
+                    : AlreadyCurrent();
+            });
+
         if (!IsAvailable) return this.EquipmentStatusUnavailable();
 
         if (!OpaqueIdentifier.TryDecode(id, out string equipmentKey))
@@ -110,7 +149,7 @@ public sealed class EquipmentStatusController : ControllerBase
         [FromBody] EquipmentStatusBatchRequest request,
         CancellationToken cancellationToken)
     {
-        if (!IsAvailable) return this.EquipmentStatusUnavailable();
+        if (!IsAvailable && !UsesClientBackend) return this.EquipmentStatusUnavailable();
 
         if (request.Ids is not { Count: > 0 } ids || ids.Count > _loadOptions.MaxEquipmentPerBatch)
             return this.TooManyEquipment(_loadOptions.MaxEquipmentPerBatch);
@@ -124,6 +163,8 @@ public sealed class EquipmentStatusController : ControllerBase
 
             equipmentKeys.Add(equipmentKey);
         }
+
+        if (UsesClientBackend) return WithClientSession(AlreadyCurrent);
 
         CompanyScope? scope = CompanyScopeResolution.Resolve(User);
         string? userKey = RealTimeUser.KeyOf(User);
@@ -147,6 +188,10 @@ public sealed class EquipmentStatusController : ControllerBase
     [ProducesResponseType(StatusCodes.Status503ServiceUnavailable)]
     public async Task<IActionResult> RefreshAll(CancellationToken cancellationToken)
     {
+        if (UsesClientBackend)
+            return WithClientSession(() => StatusCode(
+                StatusCodes.Status202Accepted, EquipmentSyncResponse.From(RefreshProgress.Idle)));
+
         if (!IsAvailable) return this.EquipmentStatusUnavailable();
 
         CompanyScope? scope = CompanyScopeResolution.Resolve(User);
@@ -175,6 +220,9 @@ public sealed class EquipmentStatusController : ControllerBase
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public IActionResult Progress()
     {
+        if (UsesClientBackend)
+            return WithClientSession(() => Ok(EquipmentSyncResponse.From(RefreshProgress.Idle)));
+
         if (!IsAvailable) return this.EquipmentStatusUnavailable();
 
         string? userKey = RealTimeUser.KeyOf(User);
@@ -187,6 +235,56 @@ public sealed class EquipmentStatusController : ControllerBase
     private IActionResult AcceptedOf(IReadOnlyList<string> equipmentKeys)
     {
         return StatusCode(StatusCodes.Status202Accepted, EquipmentStatusAcceptedResponse.From(equipmentKeys));
+    }
+
+    private bool UsesClientBackend =>
+        _portalOptions.DataSource == PortalOptions.BackendLabSource
+        && _labResultsOptions.Source == LabResultsOptions.BackendLabSource;
+
+    /// <summary>
+    /// A situacao da fonte do cliente nunca fica para depois: nada entra em fila e nenhum
+    /// equipamento fica pendente, entao a tela recarrega a lista e ja recebe a situacao atual.
+    /// </summary>
+    private IActionResult AlreadyCurrent()
+    {
+        return AcceptedOf([]);
+    }
+
+    /// <summary>
+    /// Atualizar nao le a fonte, mas continua sendo pedido de uma sessao de cliente. Sem o
+    /// Bearer, a resposta e a mesma das consultas que seguem para a fonte.
+    /// </summary>
+    private IActionResult WithClientSession(Func<IActionResult> answer)
+    {
+        if (SpringBearerCredential.IsValid(Request.Headers.Authorization.ToString())) return answer();
+
+        Response.Headers.WWWAuthenticate = "Bearer";
+        return this.ReportAuthenticationRequired();
+    }
+
+    private async Task<IActionResult> AnswerClientAsync(Func<Task<IActionResult>> answer)
+    {
+        try
+        {
+            return await answer();
+        }
+        catch (ClientLabAuthenticationRequiredException)
+        {
+            Response.Headers.WWWAuthenticate = "Bearer";
+            return this.ReportAuthenticationRequired();
+        }
+        catch (ClientLabAccessForbiddenException)
+        {
+            return this.ReportAccessForbidden();
+        }
+        catch (ClientLabRequestRejectedException)
+        {
+            return this.ClientLabRequestRejected();
+        }
+        catch (ClientLabSourceUnavailableException)
+        {
+            return this.LabTestSourceUnavailable();
+        }
     }
 
     private bool IsAvailable =>

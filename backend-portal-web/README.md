@@ -659,9 +659,10 @@ consumidor atende tudo o que os usuários puseram na fila e só então volta à 
 pedido visível espera, no pior caso, um PDF e a pausa. Pedido que chega no meio da rodada
 nunca abre uma leitura paralela.
 
-**Avisos em tempo real.** `GET /api/events` é um fluxo `text/event-stream`
+**Avisos em tempo real.** No modo `lactec`, `GET /api/events` é um fluxo `text/event-stream`
 (`TypedResults.ServerSentEvents`), autenticado pelo mesmo `Authorization: Bearer`. A
-conexão guarda o `sub` e os CNPJs do JWT. Os eventos da fila:
+conexão guarda o `sub` e os CNPJs do JWT. No modo `backend-lab`, a situação vem da consulta
+de equipamentos e `GET /api/events` responde 204 sem abrir um fluxo. Os eventos da fila em `lactec`:
 
 - `equipamento.atualizado`, com `{ id, previous, current, row, failed }`, a cada equipamento
   concluído. Vai para **todos os inscritos que têm o CNPJ daquele equipamento no escopo** e

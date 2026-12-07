@@ -4,6 +4,7 @@ using System.Runtime.CompilerServices;
 
 using Microsoft.AspNetCore.Mvc;
 
+using Portal.Api.Configuration;
 using Portal.Api.LabResults;
 using Portal.Api.RealTime;
 using Portal.Application.Visibility;
@@ -20,19 +21,25 @@ public sealed class RealTimeController : ControllerBase
 
     private readonly InMemoryRealTimeChannel _channel;
     private readonly RealTimeOptions _options;
+    private readonly PortalOptions _portalOptions;
 
-    public RealTimeController(InMemoryRealTimeChannel channel, RealTimeOptions options)
+    public RealTimeController(InMemoryRealTimeChannel channel, RealTimeOptions options, PortalOptions portalOptions)
     {
         _channel = channel;
         _options = options;
+        _portalOptions = portalOptions;
     }
 
     [HttpGet]
     [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
     public async Task<IActionResult> Connect(CancellationToken cancellationToken)
     {
+        // No Backend Lab, a situação vem da consulta e não há eventos de atualização.
+        if (_portalOptions.DataSource == PortalOptions.BackendLabSource) return NoContent();
+
         string? userKey = RealTimeUser.KeyOf(User);
 
         if (userKey is null) return this.TenantNotIdentified();
