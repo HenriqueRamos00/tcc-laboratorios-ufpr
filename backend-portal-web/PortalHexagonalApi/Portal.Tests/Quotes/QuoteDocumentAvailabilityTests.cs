@@ -1,5 +1,6 @@
 using Portal.Adapters.Quotes;
-using Portal.Application.Quotes;
+using Portal.Application.Quotes.Ports.Outbound;
+using Portal.Application.Quotes.UseCases;
 using Portal.Tests.Pipeline;
 
 using Xunit;

@@ -1,7 +1,7 @@
 using Portal.Application.Paging;
 using Portal.Domain.Quotes;
 
-namespace Portal.Application.Quotes;
+namespace Portal.Application.Quotes.Ports.Inbound;
 
 /// <summary>
 /// Porta condutora dos orcamentos. A etapa do laboratorio viaja ao lado do orcamento, e
@@ -10,7 +10,7 @@ namespace Portal.Application.Quotes;
 /// adaptador do Salesforce, o do backend-lab e o de demonstracao a declarar uma etapa que
 /// nenhum dos tres conhece.
 /// </summary>
-public interface IQuoteUseCase
+public interface IForConsultingQuotes
 {
     Task<Page<QuoteWithLaboratoryStage>> GetQuotesAsync(PageRequest page, CancellationToken cancellationToken);
     Task<QuoteWithLaboratoryStage?> GetQuoteByIdAsync(string id, CancellationToken cancellationToken);

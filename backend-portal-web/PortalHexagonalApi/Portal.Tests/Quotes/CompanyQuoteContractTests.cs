@@ -9,7 +9,7 @@ using Portal.Adapters.Quotes;
 using Portal.Adapters.Salesforce;
 using Portal.Application.Authentication;
 using Portal.Application.Paging;
-using Portal.Application.Quotes;
+using Portal.Application.Quotes.Ports.Outbound;
 using Portal.Application.ReportDocuments;
 using Portal.Application.Visibility;
 using Portal.Domain.Reports;

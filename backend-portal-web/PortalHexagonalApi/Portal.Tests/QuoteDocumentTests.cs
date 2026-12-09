@@ -4,6 +4,9 @@ using Microsoft.AspNetCore.Http;
 using Portal.Adapters.Quotes;
 using Portal.Api.Controllers;
 using Portal.Application.Quotes;
+using Portal.Application.Quotes.Ports.Inbound;
+using Portal.Application.Quotes.Ports.Outbound;
+using Portal.Application.Quotes.UseCases;
 using Portal.Api.Configuration;
 using Portal.Tests.Pipeline;
 

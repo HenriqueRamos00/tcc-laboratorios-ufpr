@@ -1,4 +1,4 @@
-using Portal.Application.Quotes;
+using Portal.Application.Quotes.Ports.Outbound;
 using Portal.Domain.Reports;
 
 namespace Portal.Application.Reports;

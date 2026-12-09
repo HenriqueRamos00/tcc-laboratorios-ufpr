@@ -6,8 +6,8 @@ using Microsoft.AspNetCore.WebUtilities;
 using Portal.Adapters.Quotes;
 using Portal.Adapters.Salesforce;
 using Portal.Application.Paging;
-using Portal.Application.Quotes;
 using Portal.Application.Quotes.Exceptions;
+using Portal.Application.Quotes.Ports.Outbound;
 using Portal.Domain.Quotes;
 using Xunit;
 

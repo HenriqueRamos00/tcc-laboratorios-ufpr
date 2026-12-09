@@ -1,10 +1,12 @@
 using Portal.Application.Paging;
 using Portal.Application.Pipeline;
+using Portal.Application.Quotes.Ports.Inbound;
+using Portal.Application.Quotes.Ports.Outbound;
 using Portal.Application.Visibility;
 using Portal.Domain.Pipeline;
 using Portal.Domain.Quotes;
 
-namespace Portal.Application.Quotes;
+namespace Portal.Application.Quotes.UseCases;
 
 /// <summary>
 /// A aplicacao atras da porta condutora de orcamentos. Ela compoe dois atores conduzidos:
@@ -18,7 +20,7 @@ namespace Portal.Application.Quotes;
 /// trazer a consulta inteira para descartar quase tudo. Nenhum teste de contrato enxerga
 /// essa troca, e e por isso que o duble da porta conta quais perguntas recebeu.
 /// </summary>
-public sealed class QuoteService : IQuoteUseCase
+public sealed class QuoteService : IForConsultingQuotes
 {
     private readonly IQuoteRepository _quoteRepository;
     private readonly IQuoteDocumentRepository _documents;

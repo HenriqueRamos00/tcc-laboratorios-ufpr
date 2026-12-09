@@ -1,7 +1,7 @@
 using Portal.Application.Paging;
 using Portal.Domain.Quotes;
 
-namespace Portal.Application.Quotes;
+namespace Portal.Application.Quotes.Ports.Outbound;
 
 // Quote includes the Opportunity data required by the portal.
 public interface IQuoteRepository

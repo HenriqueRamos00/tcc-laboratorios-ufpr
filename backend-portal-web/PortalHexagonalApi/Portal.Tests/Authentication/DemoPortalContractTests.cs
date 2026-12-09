@@ -6,7 +6,7 @@ using System.Text.Json.Nodes;
 using Microsoft.Extensions.DependencyInjection;
 using Portal.Adapters.Quotes;
 using Portal.Adapters.Salesforce;
-using Portal.Application.Quotes;
+using Portal.Application.Quotes.Ports.Outbound;
 using Portal.Domain.Quotes;
 using Portal.Tests.Quotes;
 using Xunit;

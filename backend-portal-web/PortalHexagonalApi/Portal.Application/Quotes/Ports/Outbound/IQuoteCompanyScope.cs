@@ -1,4 +1,4 @@
-namespace Portal.Application.Quotes;
+namespace Portal.Application.Quotes.Ports.Outbound;
 
 public interface IQuoteCompanyScope
 {

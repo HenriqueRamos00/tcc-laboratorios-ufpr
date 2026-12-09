@@ -1,6 +1,6 @@
 using Portal.Domain.Quotes;
 
-namespace Portal.Application.Quotes;
+namespace Portal.Application.Quotes.Ports.Outbound;
 
 public interface IClientDecisionRepository
 {

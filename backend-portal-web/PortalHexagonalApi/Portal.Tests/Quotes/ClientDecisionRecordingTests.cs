@@ -1,6 +1,8 @@
 using Portal.Application.Paging;
 using Portal.Application.Quotes;
 using Portal.Application.Quotes.Exceptions;
+using Portal.Application.Quotes.Ports.Inbound;
+using Portal.Application.Quotes.UseCases;
 using Portal.Domain.Quotes;
 
 using Xunit;
@@ -18,7 +20,7 @@ public sealed class ClientDecisionRecordingTests
         ClientDecisionRecording recording = new(new OneQuote(null), store, TimeProvider.System);
 
         ClientDecisionResult result = await recording.RecordAsync(
-            "quote-x", new LactecClientDecisionRequest(ClientDecisionKind.Acceptance, Author), CancellationToken.None);
+            "quote-x", new AuthoredClientDecisionRequest(ClientDecisionKind.Acceptance, Author), CancellationToken.None);
 
         Assert.Equal(ClientDecisionOutcome.QuoteNotFound, result.Outcome);
         Assert.Empty(store.Recorded);
@@ -32,9 +34,9 @@ public sealed class ClientDecisionRecordingTests
         ClientDecisionRecording recording = new(new OneQuote(QuoteAt("Negociação")), store, new FixedTime(now));
 
         ClientDecisionResult first = await recording.RecordAsync(
-            "quote-3", new LactecClientDecisionRequest(ClientDecisionKind.Acceptance, Author), CancellationToken.None);
+            "quote-3", new AuthoredClientDecisionRequest(ClientDecisionKind.Acceptance, Author), CancellationToken.None);
         ClientDecisionResult second = await recording.RecordAsync(
-            "quote-3", new LactecClientDecisionRequest(ClientDecisionKind.PurchaseOrder, Author), CancellationToken.None);
+            "quote-3", new AuthoredClientDecisionRequest(ClientDecisionKind.PurchaseOrder, Author), CancellationToken.None);
 
         Assert.Equal(ClientDecisionOutcome.Recorded, first.Outcome);
         ClientDecision saved = Assert.Single(store.Recorded);
@@ -49,7 +51,7 @@ public sealed class ClientDecisionRecordingTests
         ClientDecisionRecording recording = new(new OneQuote(QuoteAt("Negociação")), store, TimeProvider.System);
 
         ClientDecisionResult result = await recording.RecordAsync(
-            "quote-3", new LactecClientDecisionRequest(ClientDecisionKind.SampleShipment, Author), CancellationToken.None);
+            "quote-3", new AuthoredClientDecisionRequest(ClientDecisionKind.SampleShipment, Author), CancellationToken.None);
 
         Assert.Equal(ClientDecisionOutcome.NotAllowed, result.Outcome);
         Assert.Empty(store.Recorded);
@@ -81,7 +83,7 @@ public sealed class ClientDecisionRecordingTests
         ClientDecisionRequestRejectedException rejected =
             await Assert.ThrowsAsync<ClientDecisionRequestRejectedException>(() => recording.RecordAsync(
                 "quote-3",
-                new LactecClientDecisionRequest(ClientDecisionKind.Acceptance, Author, Terms: oneInvoiceEmail),
+                new AuthoredClientDecisionRequest(ClientDecisionKind.Acceptance, Author, Terms: oneInvoiceEmail),
                 CancellationToken.None));
 
         Assert.Contains("billing.invoiceEmails", rejected.Message, StringComparison.Ordinal);
@@ -97,7 +99,7 @@ public sealed class ClientDecisionRecordingTests
 
         await Assert.ThrowsAsync<ClientDecisionRequestRejectedException>(() => recording.RecordAsync(
             "quote-3",
-            new LactecClientDecisionRequest(ClientDecisionKind.Rejection, Author, Justification: new string('a', ClientDecisionLimits.Justification + 1)),
+            new AuthoredClientDecisionRequest(ClientDecisionKind.Rejection, Author, Justification: new string('a', ClientDecisionLimits.Justification + 1)),
             CancellationToken.None));
 
         Assert.Empty(store.Recorded);
@@ -111,7 +113,7 @@ public sealed class ClientDecisionRecordingTests
             totalPrice: 100m, createdDate: null),
         null);
 
-    private sealed class OneQuote(QuoteWithLaboratoryStage? quote) : IQuoteUseCase
+    private sealed class OneQuote(QuoteWithLaboratoryStage? quote) : IForConsultingQuotes
     {
         public Task<Page<QuoteWithLaboratoryStage>> GetQuotesAsync(PageRequest page, CancellationToken cancellationToken) =>
             throw new NotSupportedException();

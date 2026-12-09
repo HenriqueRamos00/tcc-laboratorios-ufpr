@@ -1,7 +1,7 @@
 using Portal.Application.Quotes.Exceptions;
 using Portal.Domain.Quotes;
 
-namespace Portal.Application.Quotes;
+namespace Portal.Application.Quotes.UseCases;
 
 internal static class ClientDecisionAdmission
 {

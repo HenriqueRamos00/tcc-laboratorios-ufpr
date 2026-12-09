@@ -5,6 +5,7 @@ using Portal.Api.Controllers;
 using Portal.Api.Quotes;
 using Portal.Application.Paging;
 using Portal.Application.Quotes;
+using Portal.Application.Quotes.Ports.Inbound;
 using Portal.Domain.Quotes;
 
 using Xunit;
@@ -81,7 +82,7 @@ public sealed class BackendLabQuoteDecisionControllerTests
     }
 
     private static QuotesController Controller(IForRecordingClientDecisions decisions) =>
-        new(new UnusedQuoteUseCase(), decisions, new Portal.Api.Configuration.PortalOptions
+        new(new UnusedQuoteConsultation(), decisions, new Portal.Api.Configuration.PortalOptions
         {
             DataSource = Portal.Api.Configuration.PortalOptions.BackendLabSource
         });
@@ -107,7 +108,7 @@ public sealed class BackendLabQuoteDecisionControllerTests
             Task.FromResult(record(request));
     }
 
-    private sealed class UnusedQuoteUseCase : IQuoteUseCase
+    private sealed class UnusedQuoteConsultation : IForConsultingQuotes
     {
         public Task<Page<QuoteWithLaboratoryStage>> GetQuotesAsync(PageRequest page, CancellationToken cancellationToken) =>
             throw new NotSupportedException();

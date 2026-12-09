@@ -15,7 +15,8 @@ using Portal.Api.Reports;
 using SpringReports = Portal.Application.Reports;
 using Portal.Application.Authentication;
 using Portal.Application.LabResults;
-using Portal.Application.Quotes;
+using Portal.Application.Quotes.Ports.Inbound;
+using Portal.Application.Quotes.UseCases;
 using Portal.Application.ReportDocuments;
 
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
@@ -51,7 +52,7 @@ builder.Services
             new JsonStringEnumConverter(JsonNamingPolicy.KebabCaseLower));
     });
 
-builder.Services.AddScoped<IQuoteUseCase, QuoteService>();
+builder.Services.AddScoped<IForConsultingQuotes, QuoteService>();
 builder.Services.TryAddSingleton(TimeProvider.System);
 builder.Services.AddScoped<ILoginUseCase, LoginService>();
 builder.Services.AddScoped<IForConsultingLabResults, LabResultsConsultation>();

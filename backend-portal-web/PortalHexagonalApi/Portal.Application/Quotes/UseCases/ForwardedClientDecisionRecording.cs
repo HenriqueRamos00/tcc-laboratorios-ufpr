@@ -1,7 +1,9 @@
 using Portal.Application.Quotes.Exceptions;
+using Portal.Application.Quotes.Ports.Inbound;
+using Portal.Application.Quotes.Ports.Outbound;
 using Portal.Domain.Quotes;
 
-namespace Portal.Application.Quotes;
+namespace Portal.Application.Quotes.UseCases;
 
 public sealed class ForwardedClientDecisionRecording(
     IClientDecisionSubmission submission,

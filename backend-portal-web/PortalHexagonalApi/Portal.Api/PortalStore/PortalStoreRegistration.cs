@@ -3,7 +3,7 @@ using Microsoft.Extensions.Options;
 
 using Portal.Adapters.PortalStore;
 using Portal.Api.Configuration;
-using Portal.Application.Quotes;
+using Portal.Application.Quotes.Ports.Outbound;
 using Portal.Application.ReportProjection;
 
 namespace Portal.Api.PortalStore;

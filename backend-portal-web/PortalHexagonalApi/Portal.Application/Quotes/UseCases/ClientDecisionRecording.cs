@@ -1,15 +1,17 @@
 using Portal.Application.Quotes.Exceptions;
+using Portal.Application.Quotes.Ports.Inbound;
+using Portal.Application.Quotes.Ports.Outbound;
 using Portal.Domain.Quotes;
 
-namespace Portal.Application.Quotes;
+namespace Portal.Application.Quotes.UseCases;
 
 public sealed class ClientDecisionRecording : IForRecordingClientDecisions
 {
-    private readonly IQuoteUseCase _quotes;
+    private readonly IForConsultingQuotes _quotes;
     private readonly IClientDecisionRepository _decisions;
     private readonly TimeProvider _time;
 
-    public ClientDecisionRecording(IQuoteUseCase quotes, IClientDecisionRepository decisions, TimeProvider time)
+    public ClientDecisionRecording(IForConsultingQuotes quotes, IClientDecisionRepository decisions, TimeProvider time)
     {
         _quotes = quotes;
         _decisions = decisions;
@@ -22,7 +24,7 @@ public sealed class ClientDecisionRecording : IForRecordingClientDecisions
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
-        if (request is not LactecClientDecisionRequest lactecRequest)
+        if (request is not AuthoredClientDecisionRequest authoredRequest)
             throw new ArgumentException("A gravação Lactec exige um pedido com autor autenticado.", nameof(request));
 
         ClientDecisionAdmission.EnsureFieldsWithinTheRules(request);
@@ -47,7 +49,7 @@ public sealed class ClientDecisionRecording : IForRecordingClientDecisions
             found.Quote.Id,
             found.Quote.Code,
             request.Kind,
-            lactecRequest.Author,
+            authoredRequest.Author,
             _time.GetUtcNow(),
             request.Terms,
             request.PurchaseOrder,
