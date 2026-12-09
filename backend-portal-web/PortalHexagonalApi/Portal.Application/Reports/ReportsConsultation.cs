@@ -6,7 +6,7 @@ namespace Portal.Application.Reports;
 /// <summary>Coordena a consulta de relatórios com o orçamento que os originou.</summary>
 public sealed class ReportsConsultation(
     IReportDocumentRepository reports,
-    IQuoteRepository quotes) : IForConsultingReports
+    IQuoteRepository quotes) : IForConsultingPublishedReports
 {
     public Task<IReadOnlyList<PublishedReport>> ListPublishedAsync(CancellationToken cancellationToken) =>
         reports.GetPublishedAsync(cancellationToken);

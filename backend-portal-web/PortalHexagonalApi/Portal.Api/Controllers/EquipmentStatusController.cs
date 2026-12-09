@@ -6,9 +6,11 @@ using Portal.Api.LabResults;
 using Portal.Api.RealTime;
 using Portal.Application.LabResults;
 using Portal.Application.LabResults.Exceptions;
+using Portal.Application.LabResults.Ports.Inbound;
 using Portal.Application.Nameplate.Exceptions;
 using Portal.Application.ReportProjection;
 using Portal.Application.ReportProjection.Exceptions;
+using Portal.Application.ReportProjection.Ports.Inbound;
 using Portal.Application.Visibility;
 
 namespace Portal.Api.Controllers;

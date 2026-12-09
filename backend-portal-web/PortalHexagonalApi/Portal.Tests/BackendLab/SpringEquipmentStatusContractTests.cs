@@ -12,7 +12,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 using Portal.Adapters.BackendLab;
 using Portal.Api.LabResults;
-using Portal.Application.LabResults;
+using Portal.Application.LabResults.Ports.Outbound;
 
 using Xunit;
 

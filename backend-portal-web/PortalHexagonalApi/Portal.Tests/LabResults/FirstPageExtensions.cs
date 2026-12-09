@@ -1,5 +1,7 @@
 using Portal.Tests.AutoLab;
 using Portal.Application.LabResults;
+using Portal.Application.LabResults.Ports.Inbound;
+using Portal.Application.LabResults.Ports.Outbound;
 using Portal.Application.Paging;
 using Portal.Application.Visibility;
 using Portal.Domain.LabResults;

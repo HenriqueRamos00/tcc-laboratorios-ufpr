@@ -1,5 +1,6 @@
 using Portal.Application.LabResults;
 using Portal.Application.LabResults.Exceptions;
+using Portal.Application.LabResults.Ports.Outbound;
 using Portal.Application.Paging;
 using Portal.Application.Visibility;
 using Portal.Domain.LabResults;

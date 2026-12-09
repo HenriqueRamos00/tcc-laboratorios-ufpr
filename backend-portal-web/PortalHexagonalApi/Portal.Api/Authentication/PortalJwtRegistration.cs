@@ -3,6 +3,8 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.Options;
 using Portal.Adapters.BackendAuth;
 using Portal.Application.Authentication;
+using Portal.Application.Authentication.Exceptions;
+using Portal.Application.Authentication.Ports.Outbound;
 
 namespace Portal.Api.Authentication;
 

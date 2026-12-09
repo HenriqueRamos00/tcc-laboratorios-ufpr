@@ -141,7 +141,7 @@ public sealed class ReportsControllerTests
         Assert.Equal("Bearer", response.Headers.WwwAuthenticate.Single().Scheme);
     }
 
-    private sealed class ReportsPortal(IForConsultingReports source) : WebApplicationFactory<Program>
+    private sealed class ReportsPortal(IForConsultingPublishedReports source) : WebApplicationFactory<Program>
     {
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
@@ -151,13 +151,13 @@ public sealed class ReportsControllerTests
             builder.UseSetting("BackendLab:BaseUrl", "https://spring.test/");
             builder.ConfigureTestServices(services =>
             {
-                services.RemoveAll<IForConsultingReports>();
+                services.RemoveAll<IForConsultingPublishedReports>();
                 services.AddSingleton(source);
             });
         }
     }
 
-    private sealed class PublishedReports(bool fileAvailable = true) : IForConsultingReports
+    private sealed class PublishedReports(bool fileAvailable = true) : IForConsultingPublishedReports
     {
         public Task<IReadOnlyList<PublishedReport>> ListPublishedAsync(CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<PublishedReport>>([Published, LegacyPublished]);

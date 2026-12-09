@@ -13,11 +13,14 @@ using Portal.Api.ReportDocuments;
 using Portal.Api.ReportProjection;
 using Portal.Api.Reports;
 using SpringReports = Portal.Application.Reports;
-using Portal.Application.Authentication;
-using Portal.Application.LabResults;
+using Portal.Application.Authentication.Ports.Inbound;
+using Portal.Application.Authentication.UseCases;
+using Portal.Application.LabResults.Ports.Inbound;
+using Portal.Application.LabResults.UseCases;
 using Portal.Application.Quotes.Ports.Inbound;
 using Portal.Application.Quotes.UseCases;
-using Portal.Application.ReportDocuments;
+using Portal.Application.ReportDocuments.Ports.Inbound;
+using Portal.Application.ReportDocuments.UseCases;
 
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 
@@ -60,7 +63,7 @@ builder.Services.AddScoped<IForDownloadingSignedReports, SignedReportDownload>()
 builder.Services.AddScoped<IForArchivingEquipmentReports, EquipmentReportArchiving>();
 builder.Services.AddScoped<IForConsultingReports, ReportsConsultation>();
 
-builder.Services.AddScoped<SpringReports.IForConsultingReports, SpringReports.ReportsConsultation>();
+builder.Services.AddScoped<SpringReports.IForConsultingPublishedReports, SpringReports.ReportsConsultation>();
 
 builder.Services.AddPortalDataSource(builder.Configuration);
 builder.Services.AddReportDocumentRepository(builder.Configuration);

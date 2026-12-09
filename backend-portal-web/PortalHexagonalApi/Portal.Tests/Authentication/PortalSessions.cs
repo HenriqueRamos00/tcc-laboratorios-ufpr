@@ -7,7 +7,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.IdentityModel.Tokens;
-using Portal.Application.Authentication;
+using Portal.Application.Authentication.Ports.Outbound;
 
 namespace Portal.Tests.Authentication;
 

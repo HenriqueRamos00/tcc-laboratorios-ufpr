@@ -1,7 +1,9 @@
 using Portal.Api.LabResults;
 using Portal.Application.LabResults;
+using Portal.Application.LabResults.UseCases;
 using Portal.Application.Paging;
 using Portal.Application.ReportDocuments;
+using Portal.Application.ReportDocuments.Ports.Outbound;
 using Portal.Application.Visibility;
 using Portal.Domain.LabResults;
 using Portal.Tests.AutoLab;

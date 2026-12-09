@@ -4,6 +4,7 @@ using Portal.Application.CompanyRecords.Exceptions;
 using Portal.Application.ReportDocuments;
 using Portal.Application.ReportDocuments.Exceptions;
 using Portal.Application.ReportProjection;
+using Portal.Application.ReportProjection.Ports.Outbound;
 using Portal.Application.Visibility;
 
 namespace Portal.Adapters.ReportDocuments;

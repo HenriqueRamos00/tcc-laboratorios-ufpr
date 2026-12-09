@@ -1,5 +1,7 @@
 using Portal.Application.ReportDocuments;
+using Portal.Application.ReportDocuments.Ports.Outbound;
 using Portal.Application.ReportProjection.Exceptions;
+using Portal.Application.ReportProjection.Ports.Outbound;
 using Portal.Application.Visibility;
 
 namespace Portal.Application.ReportProjection;

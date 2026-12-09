@@ -2,8 +2,9 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 
 using Portal.Adapters.PortalStore;
-using Portal.Application.ReportDocuments;
+using Portal.Application.ReportDocuments.Ports.Outbound;
 using Portal.Application.ReportProjection;
+using Portal.Application.ReportProjection.Ports.Outbound;
 
 namespace Portal.Tests.ReportProjection;
 

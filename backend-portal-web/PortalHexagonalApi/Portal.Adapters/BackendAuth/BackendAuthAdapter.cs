@@ -5,6 +5,8 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 
 using Portal.Application.Authentication;
+using Portal.Application.Authentication.Exceptions;
+using Portal.Application.Authentication.Ports.Outbound;
 
 namespace Portal.Adapters.BackendAuth;
 

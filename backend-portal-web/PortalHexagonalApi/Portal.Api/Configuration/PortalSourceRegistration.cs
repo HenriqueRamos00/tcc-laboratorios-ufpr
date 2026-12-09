@@ -8,7 +8,7 @@ using Portal.Adapters.Quotes;
 using Portal.Adapters.Salesforce;
 using Portal.Api.Authentication;
 using Portal.Api.Quotes;
-using Portal.Application.Authentication;
+using Portal.Application.Authentication.Ports.Outbound;
 using Portal.Application.Quotes.Ports.Inbound;
 using Portal.Application.Quotes.Ports.Outbound;
 using Portal.Application.Quotes.UseCases;

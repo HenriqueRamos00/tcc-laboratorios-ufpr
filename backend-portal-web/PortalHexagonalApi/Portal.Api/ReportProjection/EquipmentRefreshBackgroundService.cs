@@ -1,4 +1,5 @@
 using Portal.Application.ReportProjection;
+using Portal.Application.ReportProjection.Ports.Inbound;
 
 namespace Portal.Api.ReportProjection;
 

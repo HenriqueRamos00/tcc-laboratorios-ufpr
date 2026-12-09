@@ -10,11 +10,12 @@ using Portal.Application.Quotes.Exceptions;
 using Portal.Application.Quotes.Ports.Outbound;
 using Portal.Application.ReportDocuments;
 using Portal.Application.ReportDocuments.Exceptions;
+using Portal.Application.ReportDocuments.Ports.Inbound;
+using Portal.Application.Reports;
 using Portal.Application.Reports.Exceptions;
 using Portal.Application.Visibility;
 using Portal.Domain.Quotes;
 using Portal.Domain.Reports;
-using SpringReports = Portal.Application.Reports;
 
 namespace Portal.Api.Controllers;
 
@@ -23,7 +24,7 @@ namespace Portal.Api.Controllers;
 [Route("api/reports")]
 public sealed class ReportsController(
     IForConsultingReports autoLabReports,
-    SpringReports.IForConsultingReports springReports,
+    IForConsultingPublishedReports springReports,
     IQuoteRepository quotes,
     ReportDocumentsOptions documents,
     PortalOptions portal) : ControllerBase
@@ -69,7 +70,7 @@ public sealed class ReportsController(
             else
             {
                 Quote? quote = await FindAuthorizedQuoteByCodeAsync(quoteCode, cancellationToken);
-                SpringReports.QuoteReportConclusion? conclusion = quote is null
+                QuoteReportConclusion? conclusion = quote is null
                     ? null
                     : await springReports.GetPublishedOfQuoteAsync(quote.Id, cancellationToken);
                 published = conclusion?.Reports ?? [];
@@ -134,7 +135,7 @@ public sealed class ReportsController(
         return AnswerAsync(async () =>
         {
             if (!UsesSpring) return this.ReportDocumentSourceUnavailable();
-            SpringReports.QuoteReportConclusion? conclusion = await springReports.GetPublishedOfQuoteAsync(quoteId, cancellationToken);
+            QuoteReportConclusion? conclusion = await springReports.GetPublishedOfQuoteAsync(quoteId, cancellationToken);
             if (conclusion is null) return this.QuoteNotFound();
             Page<PublishedReport> page = Page<PublishedReport>.Of(conclusion.Reports, request);
             PageQuery.WriteHeaders(Response, page);

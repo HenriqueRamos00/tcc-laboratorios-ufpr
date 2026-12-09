@@ -2,7 +2,8 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 
-using Portal.Application.Authentication;
+using Portal.Application.Authentication.Exceptions;
+using Portal.Application.Authentication.Ports.Outbound;
 
 namespace Portal.Adapters.BackendAuth;
 

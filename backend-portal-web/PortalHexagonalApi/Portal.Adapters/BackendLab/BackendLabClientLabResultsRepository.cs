@@ -5,6 +5,7 @@ using System.Text.Json.Serialization;
 
 using Portal.Application.LabResults;
 using Portal.Application.LabResults.Exceptions;
+using Portal.Application.LabResults.Ports.Outbound;
 using Portal.Application.Paging;
 using Portal.Application.Quotes.Exceptions;
 using Portal.Application.ReportDocuments;

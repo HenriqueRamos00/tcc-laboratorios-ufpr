@@ -1,4 +1,6 @@
 using Portal.Application.LabResults;
+using Portal.Application.LabResults.Ports.Outbound;
+using Portal.Application.LabResults.UseCases;
 using Portal.Application.Paging;
 using Portal.Application.ReportDocuments;
 using Portal.Application.ReportProjection;

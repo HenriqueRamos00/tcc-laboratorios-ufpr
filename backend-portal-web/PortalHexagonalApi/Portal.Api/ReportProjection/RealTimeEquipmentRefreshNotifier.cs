@@ -6,6 +6,7 @@ using Microsoft.Extensions.Options;
 using Portal.Api.LabResults;
 using Portal.Api.RealTime;
 using Portal.Application.ReportProjection;
+using Portal.Application.ReportProjection.Ports.Outbound;
 
 namespace Portal.Api.ReportProjection;
 

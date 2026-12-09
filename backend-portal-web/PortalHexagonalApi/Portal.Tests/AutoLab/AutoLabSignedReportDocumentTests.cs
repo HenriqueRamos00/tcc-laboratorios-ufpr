@@ -2,6 +2,7 @@ using Portal.Adapters.AutoLab;
 using Portal.Adapters.ReportDocuments;
 using Portal.Application.ReportDocuments;
 using Portal.Application.ReportDocuments.Exceptions;
+using Portal.Application.ReportDocuments.UseCases;
 
 
 using Xunit;

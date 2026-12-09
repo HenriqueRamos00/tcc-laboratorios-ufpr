@@ -5,6 +5,9 @@ using Portal.Api.PortalStore;
 using Portal.Api.RealTime;
 using Portal.Api.ReportDocuments;
 using Portal.Application.ReportProjection;
+using Portal.Application.ReportProjection.Ports.Inbound;
+using Portal.Application.ReportProjection.Ports.Outbound;
+using Portal.Application.ReportProjection.UseCases;
 
 namespace Portal.Api.ReportProjection;
 

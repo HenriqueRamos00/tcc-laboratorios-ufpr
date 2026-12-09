@@ -8,7 +8,7 @@ using Portal.Api.LabResults;
 using Portal.Api.Nameplate;
 using Portal.Api.Pipeline;
 using Portal.Api.ReportDocuments;
-using Portal.Application.ReportDocuments;
+using Portal.Application.ReportDocuments.Ports.Outbound;
 
 using Xunit;
 
