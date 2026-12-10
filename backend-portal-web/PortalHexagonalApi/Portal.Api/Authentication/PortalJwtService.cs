@@ -4,6 +4,7 @@ using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 using Portal.Application.Authentication;
+using Portal.Application.Authentication.Ports.Outbound;
 
 namespace Portal.Api.Authentication;
 

@@ -1,0 +1,20 @@
+<Project>
+
+  <!--
+    As regras de estilo do .editorconfig nao rodam no build por padrao: sem EnforceCodeStyleInBuild
+    elas valem so dentro da IDE, e um build limpo nao prova nada. Medido aqui: com o .editorconfig
+    sozinho, namespace com chaves e using sem uso passaram sem um aviso.
+
+    A IDE0005 exige ainda o arquivo de documentacao para enxergar o using sem uso. Ligar isso traz
+    junto a CS1591, que cobra comentario XML em todo membro publico, e nao e isso que o projeto
+    quer: por isso ela fica silenciada. As outras ficam ligadas, porque apontam defeito de
+    verdade: CS1573 e parametro documentado pela metade, e CS1574 e cref apontando para simbolo
+    que nao existe, que e o que acontece quando alguem renomeia um tipo e esquece o comentario.
+  -->
+  <PropertyGroup>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+
+</Project>

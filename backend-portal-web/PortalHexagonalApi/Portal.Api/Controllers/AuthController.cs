@@ -8,6 +8,9 @@ using Portal.Api.Configuration;
 
 using Portal.Api.Authentication;
 using Portal.Application.Authentication;
+using Portal.Application.Authentication.Exceptions;
+using Portal.Application.Authentication.Ports.Inbound;
+using Portal.Application.Authentication.Ports.Outbound;
 
 namespace Portal.Api.Controllers;
 

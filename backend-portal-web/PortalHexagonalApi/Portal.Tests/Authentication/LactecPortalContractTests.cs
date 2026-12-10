@@ -12,8 +12,9 @@ using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using Portal.Adapters.BackendAuth;
 using Portal.Adapters.Quotes;
-using Portal.Application.Quotes;
+using Portal.Application.Quotes.Ports.Outbound;
 using Portal.Application.Authentication;
+using Portal.Application.Authentication.Ports.Outbound;
 using Portal.Tests.AutoLab;
 using Xunit;
 

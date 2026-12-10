@@ -11,7 +11,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Portal.Adapters.AutoLab;
 using Portal.Adapters.Quotes;
 using Portal.Adapters.Reports;
-using Portal.Application.Quotes;
+using Portal.Application.Quotes.Ports.Outbound;
 using Portal.Application.Reports;
 
 using Xunit;

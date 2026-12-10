@@ -2,7 +2,9 @@ using Microsoft.Extensions.Options;
 
 using Portal.Adapters.BackendLab;
 using Portal.Api.Configuration;
-using Portal.Application.LabResults;
+using Portal.Application.LabResults.Ports.Inbound;
+using Portal.Application.LabResults.Ports.Outbound;
+using Portal.Application.LabResults.UseCases;
 
 namespace Portal.Api.LabResults;
 

@@ -6,6 +6,8 @@ using Microsoft.AspNetCore.Mvc;
 using Portal.Api.Authentication;
 using Portal.Api.Configuration;
 using Portal.Application.Authentication;
+using Portal.Application.Authentication.Exceptions;
+using Portal.Application.Authentication.Ports.Outbound;
 
 namespace Portal.Api.Controllers;
 

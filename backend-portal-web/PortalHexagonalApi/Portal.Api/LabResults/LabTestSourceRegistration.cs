@@ -1,6 +1,6 @@
 using Portal.Adapters.LabResults;
 using Portal.Api.AutoLab;
-using Portal.Application.LabResults;
+using Portal.Application.LabResults.Ports.Outbound;
 
 namespace Portal.Api.LabResults;
 

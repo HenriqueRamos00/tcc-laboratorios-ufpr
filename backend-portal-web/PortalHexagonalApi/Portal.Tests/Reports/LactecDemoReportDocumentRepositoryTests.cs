@@ -3,7 +3,7 @@ using System.Text;
 
 using Portal.Adapters.Reports;
 using Portal.Application.Paging;
-using Portal.Application.Quotes;
+using Portal.Application.Quotes.Ports.Outbound;
 using Portal.Domain.Quotes;
 
 using Xunit;

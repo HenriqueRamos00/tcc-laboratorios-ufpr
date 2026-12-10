@@ -9,6 +9,7 @@ internal static class ClientEquipmentResponseMapper
 {
     private static readonly TimeZoneInfo PortalTimeZone = TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo");
 
+    /// <param name="equipment">O equipamento como a fonte do cliente o entregou.</param>
     /// <param name="consultedAt">
     /// Momento da consulta. A situacao do cliente e calculada pela fonte a cada leitura, entao
     /// ela esta em dia exatamente com este instante.

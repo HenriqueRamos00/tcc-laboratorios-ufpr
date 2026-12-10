@@ -2,8 +2,8 @@ using System.Net;
 using System.Text.Json;
 
 using Portal.Application.Paging;
-using Portal.Application.Quotes;
 using Portal.Application.Quotes.Exceptions;
+using Portal.Application.Quotes.Ports.Outbound;
 using Portal.Domain.Quotes;
 
 namespace Portal.Adapters.Quotes;

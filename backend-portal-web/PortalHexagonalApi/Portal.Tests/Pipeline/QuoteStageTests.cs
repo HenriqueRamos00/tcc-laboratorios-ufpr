@@ -2,7 +2,8 @@ using Portal.Tests.Quotes;
 using Portal.Application.Paging;
 using Portal.Application.Pipeline;
 using Portal.Application.Pipeline.Exceptions;
-using Portal.Application.Quotes;
+using Portal.Application.Quotes.Ports.Outbound;
+using Portal.Application.Quotes.UseCases;
 using Portal.Domain.Pipeline;
 using Portal.Domain.Quotes;
 

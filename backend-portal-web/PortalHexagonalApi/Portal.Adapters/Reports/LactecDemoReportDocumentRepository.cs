@@ -2,7 +2,7 @@ using System.Globalization;
 using System.Text;
 
 using Portal.Application.Paging;
-using Portal.Application.Quotes;
+using Portal.Application.Quotes.Ports.Outbound;
 using Portal.Application.Reports;
 using Portal.Domain.Reports;
 using Portal.Domain.Quotes;

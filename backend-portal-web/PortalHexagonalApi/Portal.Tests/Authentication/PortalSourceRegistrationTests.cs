@@ -12,8 +12,10 @@ using Portal.Api.PortalStore;
 using Portal.Api.Reports;
 using Portal.Adapters.Reports;
 using Portal.Adapters.Salesforce;
-using Portal.Application.Authentication;
-using Portal.Application.Quotes;
+using Portal.Application.Authentication.Ports.Outbound;
+using Portal.Application.Quotes.Ports.Inbound;
+using Portal.Application.Quotes.Ports.Outbound;
+using Portal.Application.Quotes.UseCases;
 using Portal.Application.Reports;
 
 using Xunit;

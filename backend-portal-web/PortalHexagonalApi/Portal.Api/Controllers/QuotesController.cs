@@ -8,6 +8,7 @@ using Portal.Application.Paging;
 using Portal.Application.Pipeline.Exceptions;
 using Portal.Application.Quotes;
 using Portal.Application.Quotes.Exceptions;
+using Portal.Application.Quotes.Ports.Inbound;
 using Portal.Domain.Quotes;
 
 namespace Portal.Api.Controllers;
@@ -36,13 +37,13 @@ public sealed class QuotesController : ControllerBase
         (".docx", [(byte)'P', (byte)'K', 0x03, 0x04])
     ];
 
-    private readonly IQuoteUseCase _quoteUseCase;
+    private readonly IForConsultingQuotes _quotes;
     private readonly IForRecordingClientDecisions _decisions;
     private readonly PortalOptions _portal;
 
-    public QuotesController(IQuoteUseCase quoteUseCase, IForRecordingClientDecisions decisions, PortalOptions portal)
+    public QuotesController(IForConsultingQuotes quotes, IForRecordingClientDecisions decisions, PortalOptions portal)
     {
-        _quoteUseCase = quoteUseCase;
+        _quotes = quotes;
         _decisions = decisions;
         _portal = portal;
     }
@@ -66,7 +67,7 @@ public sealed class QuotesController : ControllerBase
         return AnswerAsync(async () =>
         {
             Page<QuoteWithLaboratoryStage> quotes =
-                await _quoteUseCase.GetQuotesAsync(request, cancellationToken);
+                await _quotes.GetQuotesAsync(request, cancellationToken);
 
             PageQuery.WriteHeaders(Response, quotes);
             return Ok(quotes.Items.Select(QuoteResponse.From));
@@ -83,7 +84,7 @@ public sealed class QuotesController : ControllerBase
     {
         return AnswerAsync(async () =>
         {
-            QuoteWithLaboratoryStage? quote = await _quoteUseCase.GetQuoteByIdAsync(id, cancellationToken);
+            QuoteWithLaboratoryStage? quote = await _quotes.GetQuoteByIdAsync(id, cancellationToken);
 
             return quote is null ? this.QuoteNotFound() : Ok(QuoteResponse.From(quote));
         });
@@ -99,7 +100,7 @@ public sealed class QuotesController : ControllerBase
     {
         return AnswerAsync(async () =>
         {
-            byte[]? document = await _quoteUseCase.GetDocumentAsync(id, cancellationToken);
+            byte[]? document = await _quotes.GetDocumentAsync(id, cancellationToken);
 
             return document is null
                 ? this.QuoteDocumentNotFound()
@@ -130,7 +131,7 @@ public sealed class QuotesController : ControllerBase
         return RecordAsync(
             id,
             ClientDecisionKind.Acceptance,
-            author => new LactecClientDecisionRequest(ClientDecisionKind.Acceptance, author, Terms: terms),
+            author => new AuthoredClientDecisionRequest(ClientDecisionKind.Acceptance, author, Terms: terms),
             () => new ForwardedClientDecisionRequest(ClientDecisionKind.Acceptance, Terms: terms),
             cancellationToken);
     }
@@ -172,7 +173,7 @@ public sealed class QuotesController : ControllerBase
         return await RecordAsync(
             id,
             ClientDecisionKind.PurchaseOrder,
-            author => new LactecClientDecisionRequest(ClientDecisionKind.PurchaseOrder, author, PurchaseOrder: purchaseOrder),
+            author => new AuthoredClientDecisionRequest(ClientDecisionKind.PurchaseOrder, author, PurchaseOrder: purchaseOrder),
             () => new ForwardedClientDecisionRequest(ClientDecisionKind.PurchaseOrder, PurchaseOrder: purchaseOrder),
             cancellationToken);
     }
@@ -186,7 +187,7 @@ public sealed class QuotesController : ControllerBase
         return RecordAsync(
             id,
             ClientDecisionKind.SampleShipment,
-            author => new LactecClientDecisionRequest(ClientDecisionKind.SampleShipment, author),
+            author => new AuthoredClientDecisionRequest(ClientDecisionKind.SampleShipment, author),
             () => new ForwardedClientDecisionRequest(ClientDecisionKind.SampleShipment),
             cancellationToken);
     }
@@ -206,7 +207,7 @@ public sealed class QuotesController : ControllerBase
         return RecordAsync(
             id,
             ClientDecisionKind.Rejection,
-            author => new LactecClientDecisionRequest(ClientDecisionKind.Rejection, author, Justification: justification),
+            author => new AuthoredClientDecisionRequest(ClientDecisionKind.Rejection, author, Justification: justification),
             () => new ForwardedClientDecisionRequest(ClientDecisionKind.Rejection, Justification: justification),
             cancellationToken);
     }

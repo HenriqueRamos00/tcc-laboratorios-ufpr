@@ -4,7 +4,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 
 using Portal.Adapters.BackendLab;
-using Portal.Application.Authentication;
+using Portal.Application.Authentication.Ports.Outbound;
 using Portal.Tests.AutoLab;
 
 namespace Portal.Tests.Authentication;

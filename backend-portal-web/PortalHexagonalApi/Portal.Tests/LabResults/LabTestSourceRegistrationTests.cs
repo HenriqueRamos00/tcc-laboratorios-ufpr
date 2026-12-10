@@ -3,7 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
 using Portal.Api.LabResults;
-using Portal.Application.LabResults;
+using Portal.Application.LabResults.Ports.Outbound;
 using Portal.Tests.AutoLab;
 
 using Xunit;

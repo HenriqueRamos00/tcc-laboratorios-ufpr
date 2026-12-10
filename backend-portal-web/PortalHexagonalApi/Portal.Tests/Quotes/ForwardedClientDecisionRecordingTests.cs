@@ -1,5 +1,7 @@
 using Portal.Application.Quotes;
 using Portal.Application.Quotes.Exceptions;
+using Portal.Application.Quotes.Ports.Outbound;
+using Portal.Application.Quotes.UseCases;
 using Portal.Domain.Quotes;
 
 using Xunit;

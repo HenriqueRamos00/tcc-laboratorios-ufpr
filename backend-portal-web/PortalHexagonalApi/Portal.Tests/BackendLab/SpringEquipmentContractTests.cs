@@ -10,7 +10,7 @@ using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.DependencyInjection;
 
 using Portal.Adapters.BackendLab;
-using Portal.Application.LabResults;
+using Portal.Application.LabResults.Ports.Outbound;
 
 using Xunit;
 

@@ -7,6 +7,7 @@ using Portal.Application.CompanyRecords.Exceptions;
 using Portal.Application.Paging;
 using Portal.Application.ReportDocuments;
 using Portal.Application.ReportDocuments.Exceptions;
+using Portal.Application.ReportDocuments.Ports.Outbound;
 using Portal.Application.Visibility;
 using Portal.Domain.Reports;
 

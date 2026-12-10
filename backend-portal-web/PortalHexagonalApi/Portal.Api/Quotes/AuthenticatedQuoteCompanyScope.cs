@@ -1,5 +1,5 @@
 using Portal.Api.LabResults;
-using Portal.Application.Quotes;
+using Portal.Application.Quotes.Ports.Outbound;
 
 namespace Portal.Api.Quotes;
 

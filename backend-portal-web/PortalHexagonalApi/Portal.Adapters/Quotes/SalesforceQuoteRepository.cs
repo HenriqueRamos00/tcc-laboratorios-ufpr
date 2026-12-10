@@ -7,7 +7,7 @@ using System.Text.RegularExpressions;
 using Portal.Application.Quotes.Exceptions;
 using Portal.Adapters.Salesforce;
 using Portal.Application.Paging;
-using Portal.Application.Quotes;
+using Portal.Application.Quotes.Ports.Outbound;
 using Portal.Domain.Quotes;
 
 namespace Portal.Adapters.Quotes;

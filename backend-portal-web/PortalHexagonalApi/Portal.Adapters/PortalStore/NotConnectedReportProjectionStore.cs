@@ -1,6 +1,7 @@
 using Portal.Application.LabResults;
 using Portal.Application.Paging;
 using Portal.Application.ReportProjection;
+using Portal.Application.ReportProjection.Ports.Outbound;
 
 namespace Portal.Adapters.PortalStore;
 

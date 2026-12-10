@@ -1,7 +1,7 @@
 using System.Net;
 
-using Portal.Application.Quotes;
 using Portal.Application.Quotes.Exceptions;
+using Portal.Application.Quotes.Ports.Outbound;
 
 namespace Portal.Adapters.Quotes;
 

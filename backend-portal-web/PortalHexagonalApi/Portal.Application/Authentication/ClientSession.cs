@@ -13,3 +13,5 @@ public record ClientUser(
 public record ClientCompany(string Id, string Name);
 
 public record ClientAuthorizations(IReadOnlyList<string> CompanyCnpjs);
+
+public sealed record ClientSessionState(string Id, bool Active, bool EmailConfirmed, long CredentialVersion);

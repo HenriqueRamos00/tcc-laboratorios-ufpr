@@ -1,6 +1,6 @@
 using Portal.Adapters.ReportDocuments;
 using Portal.Api.AutoLab;
-using Portal.Application.ReportDocuments;
+using Portal.Application.ReportDocuments.Ports.Outbound;
 
 namespace Portal.Api.ReportDocuments;
 

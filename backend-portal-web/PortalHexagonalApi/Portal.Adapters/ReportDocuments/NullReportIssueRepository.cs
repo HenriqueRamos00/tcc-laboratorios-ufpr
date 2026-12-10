@@ -1,5 +1,6 @@
 using Portal.Application.Paging;
 using Portal.Application.ReportDocuments;
+using Portal.Application.ReportDocuments.Ports.Outbound;
 using Portal.Application.Visibility;
 
 namespace Portal.Adapters.ReportDocuments;

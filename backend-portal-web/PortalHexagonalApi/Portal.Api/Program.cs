@@ -13,10 +13,14 @@ using Portal.Api.ReportDocuments;
 using Portal.Api.ReportProjection;
 using Portal.Api.Reports;
 using SpringReports = Portal.Application.Reports;
-using Portal.Application.Authentication;
-using Portal.Application.LabResults;
-using Portal.Application.Quotes;
-using Portal.Application.ReportDocuments;
+using Portal.Application.Authentication.Ports.Inbound;
+using Portal.Application.Authentication.UseCases;
+using Portal.Application.LabResults.Ports.Inbound;
+using Portal.Application.LabResults.UseCases;
+using Portal.Application.Quotes.Ports.Inbound;
+using Portal.Application.Quotes.UseCases;
+using Portal.Application.ReportDocuments.Ports.Inbound;
+using Portal.Application.ReportDocuments.UseCases;
 
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 
@@ -51,7 +55,7 @@ builder.Services
             new JsonStringEnumConverter(JsonNamingPolicy.KebabCaseLower));
     });
 
-builder.Services.AddScoped<IQuoteUseCase, QuoteService>();
+builder.Services.AddScoped<IForConsultingQuotes, QuoteService>();
 builder.Services.TryAddSingleton(TimeProvider.System);
 builder.Services.AddScoped<ILoginUseCase, LoginService>();
 builder.Services.AddScoped<IForConsultingLabResults, LabResultsConsultation>();
@@ -59,7 +63,7 @@ builder.Services.AddScoped<IForDownloadingSignedReports, SignedReportDownload>()
 builder.Services.AddScoped<IForArchivingEquipmentReports, EquipmentReportArchiving>();
 builder.Services.AddScoped<IForConsultingReports, ReportsConsultation>();
 
-builder.Services.AddScoped<SpringReports.IForConsultingReports, SpringReports.ReportsConsultation>();
+builder.Services.AddScoped<SpringReports.IForConsultingPublishedReports, SpringReports.ReportsConsultation>();
 
 builder.Services.AddPortalDataSource(builder.Configuration);
 builder.Services.AddReportDocumentRepository(builder.Configuration);
