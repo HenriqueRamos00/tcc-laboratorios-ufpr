@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Um laudo anterior ao atual: número, data e classificação; o texto abre pelo botão
+     (ver showPreviousReports). -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical">
+
+    <View
+        android:id="@+id/divider"
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="@color/lactec_line" />
+
+    <TextView
+        android:id="@+id/reference"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:fontFamily="@font/inter"
+        android:textColor="@color/lactec_ink"
+        android:textSize="14sp"
+        android:textStyle="bold"
+        tools:text="LACTEC-04410/2025 · emitido em 19/09/2025" />
+
+    <TextView
+        android:id="@+id/classification"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:background="@drawable/bg_status_pill"
+        android:fontFamily="@font/inter"
+        android:paddingHorizontal="10dp"
+        android:paddingVertical="4dp"
+        android:textColor="@color/lactec_ink"
+        android:textSize="12sp"
+        android:textStyle="bold"
+        android:visibility="gone"
+        tools:text="@string/health_classification_non_compliant"
+        tools:visibility="visible" />
+
+    <TextView
+        android:id="@+id/verdict"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:fontFamily="@font/inter"
+        android:textColor="@color/lactec_ink"
+        android:textSize="13sp"
+        android:visibility="gone"
+        tools:text="Resultado: Descarga elétrica"
+        tools:visibility="visible" />
+
+    <TextView
+        android:id="@+id/heading"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:fontFamily="@font/inter"
+        android:textColor="@color/lactec_ink"
+        android:textSize="13sp"
+        android:textStyle="bold"
+        android:visibility="gone"
+        tools:text="LAUDO DA ANÁLISE CROMATOGRÁFICA" />
+
+    <TextView
+        android:id="@+id/text"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:fontFamily="@font/inter"
+        android:textColor="@color/lactec_ink"
+        android:textSize="14sp"
+        android:visibility="gone"
+        tools:text="Recomenda-se nova análise no prazo de 3 (três) meses." />
+
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/toggle"
+        style="@style/Widget.Material3.Button.TextButton"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:minHeight="48dp"
+        android:paddingHorizontal="0dp"
+        android:text="@string/health_previous_report_open"
+        android:textAllCaps="false"
+        android:textColor="@color/lactec_nav" />
+</LinearLayout>

@@ -61,8 +61,11 @@ class HealthIndicatorsTest {
         assertEquals(listOf("/api/equipments/MQ/health"), requests.map { it.url.encodedPath })
         onActivity { activity ->
             assertEquals("the detail name wins over the API tag", "TR-PLACA", text(activity, R.id.equipmentName))
+            assertEquals("Tipo do óleo: Óleo mineral isolante", text(activity, R.id.oilType))
             assertEquals("Normal", text(activity, R.id.classification))
+            assertEquals("a verdict that repeats the classification is not shown", View.GONE, activity.findViewById<View>(R.id.verdict).visibility)
             assertEquals("Análise mais recente: 23/11/2026", text(activity, R.id.analysisDate))
+            assertEquals("LACTEC-05230/2025 · emitido em 01/12/2025", text(activity, R.id.reportReference))
             assertEquals("Sem anormalidades.", text(activity, R.id.reportText))
             assertEquals(View.GONE, activity.findViewById<View>(R.id.reportHeading).visibility)
             assertEquals(
@@ -92,6 +95,8 @@ class HealthIndicatorsTest {
         selectTab(1)
         onActivity { activity ->
             assertEquals(View.GONE, activity.findViewById<View>(R.id.classification).visibility)
+            assertEquals(View.GONE, activity.findViewById<View>(R.id.verdict).visibility)
+            assertEquals("LACTEC-04809/2025", text(activity, R.id.reportReference))
             assertEquals("ENSAIOS EM ÓLEO ISOLANTE", text(activity, R.id.reportHeading))
             assertEquals(context.getString(R.string.health_report_missing), text(activity, R.id.reportText))
             assertEquals(listOf(Triple("Teor de Água (ppm m/m)", "18,4", "")), cards(activity, R.id.highlights))
@@ -99,12 +104,81 @@ class HealthIndicatorsTest {
             assertEquals("Limite: máx. 40 · Método: NBR 10710", text(row, R.id.reference))
             val density = activity.findViewById<ViewGroup>(R.id.results).getChildAt(1)
             assertEquals("nothing registered", View.GONE, density.findViewById<View>(R.id.reference).visibility)
+            val color = activity.findViewById<ViewGroup>(R.id.results).getChildAt(2)
+            assertEquals("Limite: sem critério para este tipo de óleo · Método: NBR 14483", text(color, R.id.reference))
+            assertEquals("the current report has nothing before it", View.GONE, activity.findViewById<View>(R.id.previousReportsToggle).visibility)
+        }
+    }
+
+    @Test
+    fun previousReportsOpenOnRequestAndSurviveRecreation() {
+        launch()
+        awaitContent()
+        onActivity { activity ->
+            val toggle = activity.findViewById<TextView>(R.id.previousReportsToggle)
+            assertEquals("Ver laudos anteriores (2)", toggle.text.toString())
+            assertEquals("collapsed at first", View.GONE, activity.findViewById<View>(R.id.previousReports).visibility)
+            toggle.performClick()
+            assertEquals("Ocultar laudos anteriores", toggle.text.toString())
+            val rows = activity.findViewById<ViewGroup>(R.id.previousReports)
+            assertEquals(View.VISIBLE, rows.visibility)
+            assertEquals(2, rows.childCount)
+            val fault = rows.getChildAt(0)
+            assertEquals("LACTEC-04410/2025 · emitido em 19/09/2025", text(fault, R.id.reference))
+            assertEquals("Não conforme", text(fault, R.id.classification))
+            assertEquals("Resultado: Descarga elétrica", text(fault, R.id.verdict))
+            assertEquals("the text waits for the request", View.GONE, fault.findViewById<View>(R.id.text).visibility)
+            assertEquals("Ler laudo, LACTEC-04410/2025 · emitido em 19/09/2025", fault.findViewById<View>(R.id.toggle).contentDescription)
+            fault.findViewById<View>(R.id.toggle).performClick()
+            assertEquals("Recomenda-se nova análise em 3 meses.", text(fault, R.id.text))
+            assertEquals("LAUDO DA ANÁLISE CROMATOGRÁFICA", text(fault, R.id.heading))
+            val empty = rows.getChildAt(1)
+            assertEquals("nothing to read", View.GONE, empty.findViewById<View>(R.id.toggle).visibility)
+            assertEquals(View.GONE, empty.findViewById<View>(R.id.classification).visibility)
+        }
+        scenario!!.recreate()
+        awaitContent()
+        onActivity { activity ->
+            val rows = activity.findViewById<ViewGroup>(R.id.previousReports)
+            assertEquals(View.VISIBLE, rows.visibility)
+            assertEquals(View.VISIBLE, rows.getChildAt(0).findViewById<View>(R.id.text).visibility)
+        }
+        selectTab(1)
+        selectTab(0)
+        onActivity { activity ->
+            assertEquals("another tab starts collapsed again", View.GONE, activity.findViewById<View>(R.id.previousReports).visibility)
+        }
+    }
+
+    @Test
+    fun anUnrecognizedOilTypeShowsWhatTheRegisterSays() {
+        body = body(oilType = """{"kind":"unrecognized","reported":"Ascarel"}""")
+        launch()
+        awaitContent()
+        onActivity { assertEquals("Tipo do óleo: Ascarel (tipo não reconhecido)", text(it, R.id.oilType)) }
+        body = body(oilType = "null")
+        launch()
+        awaitContent()
+        onActivity { assertEquals(View.GONE, it.findViewById<View>(R.id.oilType).visibility) }
+    }
+
+    @Test
+    fun aVerdictThatNamesTheFaultIsShownAndAMissingReportIsSaid() {
+        body = body(conformity = "nao-conforme", verdict = "Descarga elétrica", reports = "[]")
+        launch()
+        awaitContent()
+        onActivity { activity ->
+            assertEquals("Não conforme", text(activity, R.id.classification))
+            assertEquals("Resultado: Descarga elétrica", text(activity, R.id.verdict))
+            assertEquals(View.GONE, activity.findViewById<View>(R.id.reportReference).visibility)
+            assertEquals(View.GONE, activity.findViewById<View>(R.id.reportHeading).visibility)
+            assertEquals(context.getString(R.string.health_report_none), text(activity, R.id.reportText))
         }
     }
 
     @Test
     fun aTypeWithoutAnalysesSaysSoAndTheOtherOpensFirst() {
-        body = body(gases = """{"analysisDates":[],"gases":[],"report":{"title":null,"paragraphs":[]}}""")
+        body = body(gases = """{"analysisDates":[],"gases":[],"reports":[]}""")
         launch()
         awaitContent()
         onActivity { assertEquals("opens the tab with results", 1, it.findViewById<TabLayout>(R.id.healthTabs).selectedTabPosition) }
@@ -220,16 +294,30 @@ class HealthIndicatorsTest {
     private companion object {
         fun body(
             paragraph: String = "Sem anormalidades.",
-            gases: String = """{"analysisDates":["2025-11-10","2026-11-23"],"gases":[
+            conformity: String = "normal",
+            verdict: String = "NORMAL",
+            reports: String = """[{"identification":"LACTEC-05230/2025","date":"2025-12-01","resultLabel":"$verdict",
+                "conformity":"$conformity","title":null,"paragraphs":["$paragraph"]},
+                {"identification":"LACTEC-04410/2025","date":"2025-09-19","resultLabel":"Descarga elétrica",
+                "conformity":"nao-conforme","title":"LAUDO DA ANÁLISE CROMATOGRÁFICA",
+                "paragraphs":["Recomenda-se nova análise em 3 meses."]},
+                {"identification":"LACTEC-03100/2024","date":"2024-08-02","resultLabel":null,
+                "conformity":null,"title":null,"paragraphs":[]}]""",
+            oilType: String = """{"kind":"mineral","reported":"Mineral"}""",
+            gases: String = """{"conformity":"$conformity","verdict":"$verdict",
+                "analysisDates":["2025-11-10","2026-11-23"],"gases":[
                 {"key":"h2","name":"Hidrogênio","formula":"H₂","results":[25.0,25]},
                 {"key":"co","name":"Monóxido de Carbono","formula":"CO","results":[300]},
                 {"key":"c2h2","name":"Acetileno","formula":"C₂H₂","results":[2,"ND"]},
                 {"key":"combustiveis","name":"Total de Gases Combustíveis","formula":"","results":[320,361]}],
-                "report":{"title":"normal","paragraphs":["$paragraph"]}}""",
-        ) = """{"tag":"SN-17","dissolvedGases":$gases,
+                "reports":$reports}""",
+        ) = """{"tag":"SN-17","oilType":$oilType,"dissolvedGases":$gases,
             "physicalChemical":{"columns":[{"date":"2026-11-23","isCurrentResult":true}],"tests":[
                 {"key":"agua","name":"Teor de Água (ppm m/m)","method":"NBR 10710","limit":"máx. 40","valuesByAnalysis":[18.4]},
-                {"key":"densidade","name":"Densidade","method":"-","limit":"-","valuesByAnalysis":[0.87]}],
-                "report":{"title":"ENSAIOS EM ÓLEO ISOLANTE","paragraphs":[]}}}"""
+                {"key":"densidade","name":"Densidade","method":"-","limit":"-","valuesByAnalysis":[0.87]},
+                {"key":"cor","name":"Cor","method":"NBR 14483","limit":null,"limitAbsence":"oil-type-without-criterion",
+                "valuesByAnalysis":[1.5]}],
+                "reports":[{"identification":"LACTEC-04809/2025","date":null,"resultLabel":null,"conformity":null,
+                  "title":"ENSAIOS EM ÓLEO ISOLANTE","paragraphs":[]}]}}"""
     }
 }

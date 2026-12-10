@@ -3,6 +3,9 @@ package br.ufpr.lab_mobile.model
 import br.ufpr.lab_mobile.R
 import br.ufpr.lab_mobile.adapter.analysisLabel
 import br.ufpr.lab_mobile.adapter.identificationFields
+import br.ufpr.lab_mobile.adapter.label
+import br.ufpr.lab_mobile.adapter.pillBackground
+import br.ufpr.lab_mobile.adapter.pillInk
 import br.ufpr.lab_mobile.adapter.statusLabel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -99,5 +102,45 @@ class EquipmentTest {
         assertEquals(R.string.equipment_report_completed, report().statusLabel)
         assertEquals(R.string.equipment_report_in_progress, report(status = "in-progress").statusLabel)
         listOf("new-status", null).forEach { assertEquals(R.string.equipment_not_informed, report(status = it).statusLabel) }
+    }
+
+    private fun withStatus(id: String, overall: String?) =
+        Equipment(id, "SN-$id", null, null, null, status = overall?.let { EquipmentStatus(it) })
+
+    @Test
+    fun `only the situation codes of the portal become a situation`() {
+        assertEquals(OverallStatus.NON_COMPLIANT, withStatus("1", " nao-conforme ").overallStatus)
+        assertEquals(OverallStatus.NO_REPORT, withStatus("2", "sem-laudo").overallStatus)
+        assertNull("not read yet", withStatus("3", null).overallStatus)
+        assertNull("unknown code", withStatus("4", "Normal").overallStatus)
+        assertNull(EquipmentStatus(null).let { Equipment("5", null, null, null, null, status = it) }.overallStatus)
+    }
+
+    @Test
+    fun `counts leave out equipment without situation and the filter keeps the API order`() {
+        val items = listOf(
+            withStatus("1", "normal"), withStatus("2", "nao-conforme"), withStatus("3", null),
+            withStatus("4", "normal"), withStatus("5", "sem-laudo"),
+        )
+        assertEquals(
+            mapOf(OverallStatus.NORMAL to 2, OverallStatus.NON_COMPLIANT to 1, OverallStatus.NO_REPORT to 1),
+            countByStatus(items),
+        )
+        assertEquals(listOf("1", "4"), filterByStatus(items, OverallStatus.NORMAL).map { it.id })
+        assertTrue(filterByStatus(items, OverallStatus.ALERT).isEmpty())
+        assertEquals("no filter keeps everyone, with or without situation", items, filterByStatus(items, null))
+        assertTrue(countByStatus(emptyList()).isEmpty())
+    }
+
+    @Test
+    fun `situations that classify reuse the classification label and colors`() {
+        assertEquals(LabClassification.ALERT, OverallStatus.ALERT.classification)
+        assertNull(OverallStatus.UNCLASSIFIED.classification)
+        assertEquals(R.string.health_classification_non_compliant, OverallStatus.NON_COMPLIANT.label)
+        assertEquals(R.string.equipment_status_no_report, OverallStatus.NO_REPORT.label)
+        assertEquals(R.color.lactec_danger_bg, OverallStatus.NON_COMPLIANT.pillBackground)
+        assertEquals(R.color.lactec_danger_ink, OverallStatus.NON_COMPLIANT.pillInk)
+        assertEquals("neutral", R.color.lactec_line, OverallStatus.NO_REPORT.pillBackground)
+        assertEquals(R.color.lactec_ink, OverallStatus.UNCLASSIFIED.pillInk)
     }
 }

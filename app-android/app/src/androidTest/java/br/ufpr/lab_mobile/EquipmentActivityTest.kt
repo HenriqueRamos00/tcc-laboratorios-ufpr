@@ -26,16 +26,23 @@ import br.ufpr.lab_mobile.controller.EquipmentActivity
 import br.ufpr.lab_mobile.controller.EquipmentDetailsActivity
 import br.ufpr.lab_mobile.controller.LoginActivity
 import br.ufpr.lab_mobile.service.RetrofitProvider
+import com.google.android.material.chip.Chip
+import com.google.android.material.chip.ChipGroup
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.Response
+import okhttp3.ResponseBody.Companion.asResponseBody
 import okhttp3.ResponseBody.Companion.toResponseBody
+import okio.Pipe
+import okio.buffer
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
@@ -52,6 +59,9 @@ class EquipmentActivityTest {
     private var oldBaseUrl: Any? = null
     private var scenario: ActivityScenario<EquipmentActivity>? = null
     private val requests = ConcurrentLinkedQueue<Request>()
+    private val syncPosts = AtomicInteger()
+    @Volatile private var syncProgress = SYNC_IDLE
+    @Volatile private var statusEvents: Pipe? = null
     @Volatile private var body = FIXTURE
     @Volatile private var status = 200
     @Volatile private var offline = false
@@ -69,16 +79,35 @@ class EquipmentActivityTest {
         oldRetrofit = retrofitField.get(null)
         oldBaseUrl = baseUrlField.get(null)
         val client = OkHttpClient.Builder().addInterceptor(TestSession.interceptor(context)).addInterceptor { chain ->
-            requests.add(chain.request())
-            val page = chain.request().url.queryParameter("page")?.toInt()
+            val request = chain.request()
+            val response = Response.Builder().request(request).protocol(Protocol.HTTP_1_1).message("Instrumented response")
+            val events = statusEvents
+            when (request.url.encodedPath) {
+                "/api/equipments/status/sync" -> {
+                    if (events == null) return@addInterceptor response.code(404)
+                        .body("""{"code":"equipment-status-unavailable"}""".toResponseBody()).build()
+                    if (request.method == "POST") {
+                        syncPosts.incrementAndGet()
+                        syncProgress = """{"running":true,"done":0,"total":2}"""
+                        return@addInterceptor response.code(202).body(syncProgress.toResponseBody()).build()
+                    }
+                    return@addInterceptor response.code(200).body(syncProgress.toResponseBody()).build()
+                }
+                "/api/events" -> {
+                    checkNotNull(events)
+                    return@addInterceptor response.code(200)
+                        .body(events.source.buffer().asResponseBody("text/event-stream".toMediaType())).build()
+                }
+            }
+            requests.add(request)
+            val page = request.url.queryParameter("page")?.toInt()
             if (gatedPage == null || gatedPage == page) responseGate?.await(10, TimeUnit.SECONDS)
             if (offline || (failingPage != null && page == failingPage)) throw IOException("Offline test")
             val total = numberedTotal
             val content = if (total == null) body else numberedPage(chain.request(), total) {
                 """{"id":"$it","serialNumber":"SN-$it","tag":"TR-$it"}"""
             }
-            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(status)
-                .message("Instrumented response").apply { total?.let { header("X-Total-Count", "$it") } }
+            response.code(status).apply { total?.let { header("X-Total-Count", "$it") } }
                 .body(content.toResponseBody()).build()
         }.build()
         retrofitField.set(null, RetrofitProvider.retrofit(context.getString(R.string.api_base_url)).newBuilder().client(client).build())
@@ -88,9 +117,49 @@ class EquipmentActivityTest {
     fun restore() {
         responseGate?.countDown()
         scenario?.close()
+        statusEvents?.sink?.close()
         retrofitField.set(null, oldRetrofit)
         baseUrlField.set(null, oldBaseUrl)
         TestSession.clear(context)
+    }
+
+    @Test
+    fun syncShowsProgressUpdatesCardsAndReloadsOnCompletion() {
+        val pipe = Pipe(4096)
+        statusEvents = pipe
+        body = """[{"id":"e1","tag":"TR-1","status":null}]"""
+        launch()
+        awaitItems(1)
+        await("sync is available") { check { activity ->
+            activity.findViewById<View>(R.id.syncEquipment).let { it.isShown && it.isEnabled }
+        } }
+        onActivity { activity ->
+            activity.findViewById<View>(R.id.syncEquipment).performClick()
+            activity.findViewById<View>(R.id.syncEquipment).performClick()
+        }
+        await("server progress appears") { check { activity ->
+            text(activity.findViewById(R.id.equipmentList), R.id.syncEquipment) == "Atualizando… 0 de 2"
+        } }
+        assertEquals(1, syncPosts.get())
+
+        val events = pipe.sink.buffer()
+        events.writeUtf8("id: 1\nevent: equipamento.atualizado\ndata: {\"id\":\"e1\",\"row\":{\"status\":{\"overall\":\"alerta\"}}}\n\n")
+        events.writeUtf8("id: 2\nevent: carga.progresso\ndata: {\"running\":true,\"done\":1,\"total\":2}\n\n")
+        events.flush()
+        await("card and counter show the update before reloading") { check { activity ->
+            val view = list(activity).findViewHolderForAdapterPosition(1)?.itemView
+            view?.findViewById<TextView>(R.id.status)?.text == "Alerta" &&
+                activity.findViewById<Chip>(R.id.statusAlert).text == "Alerta (1)" &&
+                activity.findViewById<TextView>(R.id.syncEquipment).text == "Atualizando… 1 de 2"
+        } }
+        assertEquals(1, requests.size)
+
+        body = """[{"id":"e1","tag":"TR-1","status":{"overall":"alerta"}}]"""
+        syncProgress = SYNC_IDLE
+        events.writeUtf8("id: 3\nevent: carga.concluida\ndata: {\"status\":\"success\"}\n\n").flush()
+        await("completion reloads the list and enables the button") { requests.size == 2 && check {
+            it.findViewById<View>(R.id.syncEquipment).isEnabled
+        } }
     }
 
     @Test
@@ -143,6 +212,67 @@ class EquipmentActivityTest {
         onActivity { activity ->
             val card = list(activity).findViewHolderForAdapterPosition(1)!!.itemView
             assertEquals("TR-PLACA", card.findViewById<TextView>(R.id.tag).text.toString())
+        }
+    }
+
+    @Test
+    fun statusFilterCountsFollowTheSearchAndNarrowTheListWithoutFetching() {
+        body = STATUS_FIXTURE
+        launch()
+        awaitItems(5)
+        onActivity { activity ->
+            assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.statusFilterSection).visibility)
+            assertEquals(
+                listOf("Todos (5)", "Não conforme (1)", "Alerta (0)", "Normal (2)", "Sem resultado (1)"),
+                visibleChips(activity),
+            )
+            assertEquals("one equipment has no situation yet", View.VISIBLE, activity.findViewById<View>(R.id.statusFilterHint).visibility)
+            assertEquals("Normal", text(card(activity, 1), R.id.status))
+            assertEquals(View.GONE, card(activity, 3).findViewById<View>(R.id.statusField).visibility)
+            activity.findViewById<Chip>(R.id.statusNormal).performClick()
+        }
+        awaitItems(2)
+        onActivity { assertEquals(listOf("SN-1", "SN-4"), (1..2).map { position -> text(card(it, position), R.id.serialNumber) }) }
+        setSearch("sn-4")
+        awaitItems(1)
+        onActivity { assertEquals(listOf("Todos (1)", "Não conforme (0)", "Alerta (0)", "Normal (1)", "Sem resultado (0)"), visibleChips(it)) }
+        setSearch("sn-2")
+        awaitState(R.string.equipment_no_status_matches)
+        awaitItems(0)
+        setSearch("nothing")
+        awaitState(R.string.equipment_no_matches)
+        setSearch("")
+        awaitItems(2)
+        scenario!!.recreate()
+        awaitItems(2)
+        onActivity { activity ->
+            assertTrue("the chosen situation survives recreation", activity.findViewById<Chip>(R.id.statusNormal).isChecked)
+            activity.findViewById<Chip>(R.id.statusAll).performClick()
+        }
+        awaitItems(5)
+        assertEquals("only the recreation fetches again", 2, requests.size)
+    }
+
+    @Test
+    fun withoutAnySituationTheFilterAndTheCardFieldStayHidden() {
+        launch()
+        awaitItems(3)
+        onActivity { activity ->
+            assertEquals(View.GONE, activity.findViewById<View>(R.id.statusFilterSection).visibility)
+            assertEquals(View.GONE, card(activity, 1).findViewById<View>(R.id.statusField).visibility)
+        }
+    }
+
+    @Test
+    fun theUnclassifiedOptionAppearsOnlyWhenSomeEquipmentIsInIt() {
+        body = """[{"id":"x","serialNumber":"SN-X","tag":"TR-X","status":{"overall":"sem-classificacao"}}]"""
+        launch()
+        awaitItems(1)
+        onActivity { activity ->
+            assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.statusUnclassified).visibility)
+            assertEquals("Sem classificação (1)", activity.findViewById<Chip>(R.id.statusUnclassified).text.toString())
+            assertEquals(View.GONE, activity.findViewById<View>(R.id.statusFilterHint).visibility)
+            assertEquals("Sem classificação", text(card(activity, 1), R.id.status))
         }
     }
 
@@ -416,6 +546,13 @@ class EquipmentActivityTest {
         return result
     }
     private fun setSearch(text: String) = onActivity { it.findViewById<EditText>(R.id.search).setText(text) }
+    private fun card(activity: EquipmentActivity, position: Int) = list(activity).findViewHolderForAdapterPosition(position)!!.itemView
+    private fun text(view: View, id: Int) = view.findViewById<TextView>(id).text.toString()
+    private fun visibleChips(activity: EquipmentActivity): List<String> {
+        val group = activity.findViewById<ChipGroup>(R.id.statusFilter)
+        return (0 until group.childCount).map(group::getChildAt).filter { it.visibility == View.VISIBLE }
+            .map { (it as Chip).text.toString() }
+    }
     private fun awaitItems(count: Int) = await("$count equipment cards") { check {
         list(it).adapter!!.itemCount == count + 1 && !list(it).isComputingLayout && !list(it).hasPendingAdapterUpdates() &&
             it.findViewById<View>(R.id.loading)?.visibility != View.VISIBLE
@@ -460,6 +597,17 @@ class EquipmentActivityTest {
     }
 
     private companion object {
+        const val SYNC_IDLE = """{"running":false,"done":0,"total":0}"""
+
+        /** Uma de cada situação, e uma ainda sem situação, na ordem da API. */
+        const val STATUS_FIXTURE = """[
+            {"id":"1","serialNumber":"SN-1","tag":"TR-1","status":{"overall":"normal"}},
+            {"id":"2","serialNumber":"SN-2","tag":"TR-2","status":{"overall":"nao-conforme"}},
+            {"id":"3","serialNumber":"SN-3","tag":"TR-3","status":null},
+            {"id":"4","serialNumber":"SN-4","tag":"TR-4","status":{"overall":"normal"}},
+            {"id":"5","serialNumber":"SN-5","tag":"TR-5","status":{"overall":"sem-laudo"}}
+        ]"""
+
         const val FIXTURE = """[
             {"id":"a","serialNumber":"SN-17","tag":"TR-A","type":null,"location":null},
             {"id":"b","serialNumber":null,"tag":"TR-B","type":"","location":" "},

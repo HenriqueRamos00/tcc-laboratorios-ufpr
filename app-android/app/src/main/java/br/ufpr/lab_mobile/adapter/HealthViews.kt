@@ -7,14 +7,21 @@ import android.view.LayoutInflater
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.annotation.ColorRes
+import androidx.annotation.StringRes
 import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
 import br.ufpr.lab_mobile.R
 import br.ufpr.lab_mobile.databinding.ItemHealthHighlightBinding
+import br.ufpr.lab_mobile.databinding.ItemHealthPreviousReportBinding
 import br.ufpr.lab_mobile.databinding.ItemHealthResultBinding
 import br.ufpr.lab_mobile.model.HealthIndicator
 import br.ufpr.lab_mobile.model.LabClassification
+import br.ufpr.lab_mobile.model.LimitAbsence
 import br.ufpr.lab_mobile.model.MeasuredValue
+import br.ufpr.lab_mobile.model.OilKind
+import br.ufpr.lab_mobile.model.OilType
+import br.ufpr.lab_mobile.model.PublishedReport
 import br.ufpr.lab_mobile.model.Variation
 import java.math.BigDecimal
 import java.text.NumberFormat
@@ -53,8 +60,10 @@ internal fun showResults(container: LinearLayout, indicators: List<HealthIndicat
         val item = ItemHealthResultBinding.inflate(inflater, container, false)
         item.divider.isVisible = index > 0
         item.name.text = listOfNotNull(indicator.name, indicator.formula).joinToString(" ").keepUnitsTogether()
+        // Sem valor-limite, a linha diz por quê em vez de só omitir o limite.
+        val limit = indicator.limit ?: indicator.limitAbsence?.let { resources.getString(it.label) }
         val reference = listOfNotNull(
-            indicator.limit?.let { resources.getString(R.string.health_limit, it) },
+            limit?.let { resources.getString(R.string.health_limit, it) },
             indicator.method?.let { resources.getString(R.string.health_method, it) },
         ).joinToString(" · ")
         item.reference.text = reference.keepUnitsTogether()
@@ -66,6 +75,72 @@ internal fun showResults(container: LinearLayout, indicators: List<HealthIndicat
     }
 }
 
+/**
+ * Os laudos anteriores ao atual, um por linha. O texto de cada um fica recolhido até o cliente
+ * pedir; [opened] diz quais posições começam abertas e [onToggle] avisa cada mudança.
+ */
+internal fun showPreviousReports(
+    container: LinearLayout,
+    reports: List<PublishedReport>,
+    opened: Set<Int>,
+    onToggle: (position: Int, open: Boolean) -> Unit,
+) {
+    container.removeAllViews()
+    val inflater = LayoutInflater.from(container.context)
+    val resources = container.resources
+    reports.forEachIndexed { position, report ->
+        val item = ItemHealthPreviousReportBinding.inflate(inflater, container, false)
+        item.divider.isVisible = position > 0
+        val reference = report.reference(resources)
+        item.reference.text = reference
+        item.reference.isVisible = reference.isNotEmpty()
+        item.classification.showClassification(report.classification)
+        item.verdict.showVerdict(report.verdict, report.classification)
+        item.heading.text = report.heading
+        item.text.text = report.text
+        val readable = report.heading != null || report.text.isNotEmpty()
+        item.toggle.isVisible = readable
+        if (readable) {
+            var open = position in opened
+            val apply = {
+                item.heading.isVisible = open && report.heading != null
+                item.text.isVisible = open && report.text.isNotEmpty()
+                item.toggle.setText(if (open) R.string.health_report_collapse else R.string.health_previous_report_open)
+                // Sem o número, "Ler laudo" se repetiria igual em cada linha para quem usa leitor de tela.
+                item.toggle.contentDescription = listOf(item.toggle.text, reference).filter { it.isNotEmpty() }.joinToString(", ")
+            }
+            apply()
+            item.toggle.setOnClickListener {
+                open = !open
+                apply()
+                onToggle(position, open)
+            }
+        }
+        container.addView(item.root)
+    }
+}
+
+/** Tipo do óleo para a linha abaixo do nome do equipamento, ou `null` quando a API não informa. */
+internal fun OilType.displayText(resources: Resources): String? {
+    val description = when (knownKind ?: return null) {
+        OilKind.MINERAL -> resources.getString(R.string.health_oil_mineral)
+        OilKind.NATURAL_ESTER -> resources.getString(R.string.health_oil_natural_ester)
+        OilKind.SILICONE -> resources.getString(R.string.health_oil_silicone)
+        OilKind.NOT_INFORMED -> resources.getString(R.string.health_oil_not_informed)
+        OilKind.UNRECOGNIZED -> knownReported?.let { resources.getString(R.string.health_oil_unrecognized_as, it) }
+            ?: resources.getString(R.string.health_oil_unrecognized)
+    }
+    return resources.getString(R.string.health_oil_type, description)
+}
+
+@get:StringRes
+internal val LimitAbsence.label: Int
+    get() = when (this) {
+        LimitAbsence.WITHOUT_CRITERION -> R.string.health_limit_without_criterion
+        LimitAbsence.OIL_NOT_INFORMED -> R.string.health_limit_oil_not_informed
+        LimitAbsence.OIL_UNRECOGNIZED -> R.string.health_limit_oil_unrecognized
+    }
+
 /** Com fonte ampliada ou tela estreita, o valor desce para baixo do nome em vez de espremê-lo. */
 private fun stack(item: ItemHealthResultBinding) {
     item.content.orientation = LinearLayout.VERTICAL
@@ -75,6 +150,7 @@ private fun stack(item: ItemHealthResultBinding) {
     listOf(item.value, item.variation).forEach { it.gravity = Gravity.START }
 }
 
+@get:StringRes
 internal val LabClassification.label: Int
     get() = when (this) {
         LabClassification.NORMAL -> R.string.health_classification_normal
@@ -82,19 +158,47 @@ internal val LabClassification.label: Int
         LabClassification.NON_COMPLIANT -> R.string.health_classification_non_compliant
     }
 
+@get:ColorRes
+internal val LabClassification.pillBackground: Int
+    get() = when (this) {
+        LabClassification.NORMAL -> R.color.quote_finished
+        LabClassification.ALERT -> R.color.health_alert
+        LabClassification.NON_COMPLIANT -> R.color.lactec_danger_bg
+    }
+
+@get:ColorRes
+internal val LabClassification.pillInk: Int
+    get() = if (this == LabClassification.NON_COMPLIANT) R.color.lactec_danger_ink else R.color.lactec_ink
+
+internal fun TextView.paintPill(@ColorRes background: Int, @ColorRes ink: Int) {
+    setTextColor(ContextCompat.getColor(context, ink))
+    backgroundTintList = ColorStateList.valueOf(ContextCompat.getColor(context, background))
+}
+
 /** A cor acompanha a classificação que o laboratório deu; o app não classifica nada. */
 internal fun TextView.showClassification(classification: LabClassification?) {
     isVisible = classification != null
     if (classification == null) return
     setText(classification.label)
-    val nonCompliant = classification == LabClassification.NON_COMPLIANT
-    setTextColor(ContextCompat.getColor(context, if (nonCompliant) R.color.lactec_danger_ink else R.color.lactec_ink))
-    backgroundTintList = ColorStateList.valueOf(ContextCompat.getColor(context, when (classification) {
-        LabClassification.NORMAL -> R.color.quote_finished
-        LabClassification.ALERT -> R.color.health_alert
-        LabClassification.NON_COMPLIANT -> R.color.lactec_danger_bg
-    }))
+    paintPill(classification.pillBackground, classification.pillInk)
 }
+
+/**
+ * O resultado nas palavras do laboratório, como "Descarga elétrica". Some quando só repete a
+ * classificação, como o "NORMAL" ao lado da etiqueta Normal.
+ */
+internal fun TextView.showVerdict(verdict: String?, classification: LabClassification?) {
+    val repeated = classification != null && verdict.equals(resources.getString(classification.label), ignoreCase = true)
+    val shown = verdict?.takeUnless { repeated }
+    isVisible = shown != null
+    text = shown?.let { resources.getString(R.string.health_verdict, it) }
+}
+
+/** Número e data de emissão do laudo, com o que a fonte tiver. */
+internal fun PublishedReport.reference(resources: Resources): String = listOfNotNull(
+    knownIdentification,
+    formatDisplayDate(knownDate)?.let { resources.getString(R.string.health_report_issued, it) },
+).joinToString(" · ")
 
 private fun TextView.showVariation(indicator: HealthIndicator) {
     val description = indicator.variation?.displayText(resources, indicator.unit)

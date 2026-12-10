@@ -6,11 +6,15 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.TextView
 import androidx.activity.enableEdgeToEdge
+import androidx.core.content.ContextCompat
+import androidx.core.os.BundleCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
 import androidx.core.widget.doAfterTextChanged
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.ConcatAdapter
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -18,26 +22,45 @@ import br.ufpr.lab_mobile.R
 import br.ufpr.lab_mobile.adapter.EquipmentAdapter
 import br.ufpr.lab_mobile.adapter.FixedViewAdapter
 import br.ufpr.lab_mobile.adapter.ListFooterAdapter
+import br.ufpr.lab_mobile.adapter.label
+import br.ufpr.lab_mobile.adapter.paintStatus
 import br.ufpr.lab_mobile.databinding.ActivityEquipmentBinding
 import br.ufpr.lab_mobile.databinding.EquipmentListHeaderBinding
 import br.ufpr.lab_mobile.model.Equipment
-import br.ufpr.lab_mobile.model.filterEquipment
+import br.ufpr.lab_mobile.model.EquipmentStatus
+import br.ufpr.lab_mobile.model.OverallStatus
 import br.ufpr.lab_mobile.service.EquipmentApiService
 import br.ufpr.lab_mobile.service.EquipmentService
+import br.ufpr.lab_mobile.service.EquipmentStatusService
 import br.ufpr.lab_mobile.service.PagedList
 import br.ufpr.lab_mobile.service.RetrofitProvider
+import com.google.android.material.chip.Chip
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 class EquipmentActivity : PortalActivity() {
     private lateinit var binding: ActivityEquipmentBinding
     private lateinit var header: EquipmentListHeaderBinding
     private var portalDrawer: PortalDrawer? = null
+    private lateinit var equipmentService: EquipmentService
+    private lateinit var statusService: EquipmentStatusService
     private lateinit var equipment: PagedList<Equipment>
+    private val updatedStatuses = mutableMapOf<String, EquipmentStatus>()
     private var status: LoadStatus = LoadStatus.Loading
     private var requestJob: Job? = null
+    private var reloadPending = false
     private var savedListPosition: Parcelable? = null
+    /** Busca já enviada à API; o texto digitado só vira esta depois do intervalo de digitação. */
+    private var appliedSearch: String = ""
+    /** Quantidades por situação, contadas pela API; `null` enquanto não há resposta. */
+    private var statusCounts: Map<OverallStatus, Int>? = null
+    private var searchJob: Job? = null
+    private var countsJob: Job? = null
+    /** Situação escolhida no filtro; `null` é Todos. */
+    private var statusFilter: OverallStatus? = null
+    private lateinit var statusChips: List<Pair<Chip, OverallStatus?>>
     private val equipmentAdapter = EquipmentAdapter { EquipmentDetailsActivity.open(this, it.id) }
     private val footerAdapter = ListFooterAdapter { loadEquipment() }
 
@@ -56,9 +79,10 @@ class EquipmentActivity : PortalActivity() {
             insets
         }
         portalDrawer = PortalDrawer(this, PortalDestination.EQUIPMENT)
-        equipment = EquipmentService(
-            RetrofitProvider.retrofit(getString(R.string.api_base_url)).create(EquipmentApiService::class.java),
-        ).equipment()
+        val retrofit = RetrofitProvider.retrofit(getString(R.string.api_base_url))
+        equipmentService = EquipmentService(retrofit.create(EquipmentApiService::class.java))
+        statusService = EquipmentStatusService(retrofit)
+        equipment = equipmentService.equipment()
         binding.equipmentList.layoutManager = LinearLayoutManager(this)
         header = EquipmentListHeaderBinding.inflate(layoutInflater, binding.equipmentList, false)
         // The header scrolls with the cards so enlarged text and the keyboard leave every field reachable.
@@ -69,13 +93,21 @@ class EquipmentActivity : PortalActivity() {
                 if (newState != RecyclerView.SCROLL_STATE_IDLE) savedListPosition = null
             }
         })
-        savedListPosition = savedInstanceState?.getParcelable(STATE_LIST_POSITION)
+        savedListPosition = savedInstanceState?.let {
+            BundleCompat.getParcelable(it, STATE_LIST_POSITION, Parcelable::class.java)
+        }
         header.search.setText(savedInstanceState?.getString(STATE_SEARCH).orEmpty())
-        header.search.doAfterTextChanged {
-            savedListPosition = null
-            if (equipment.items.isNotEmpty()) {
-                render()
+        header.search.doAfterTextChanged { typed ->
+            val term = typed?.toString().orEmpty().trim()
+            searchJob?.cancel()
+            searchJob = lifecycleScope.launch {
+                delay(SEARCH_DELAY_MILLIS)
+                if (term == appliedSearch) return@launch
+                appliedSearch = term
+                savedListPosition = null
                 (binding.equipmentList.layoutManager as LinearLayoutManager).scrollToPositionWithOffset(0, 0)
+                loadEquipment(reload = true, narrowed = true)
+                loadStatusCounts()
             }
         }
         header.search.setOnEditorActionListener { view, action, _ ->
@@ -86,41 +118,126 @@ class EquipmentActivity : PortalActivity() {
                 true
             }
         }
+        setUpStatusFilter(savedInstanceState?.getString(STATE_STATUS_FILTER)?.let(OverallStatus::valueOf))
         header.retry.setOnClickListener { loadEquipment() }
         loadEquipment()
+
+        loadStatusCounts()
+        val sync = EquipmentStatusSync(
+            statusService,
+            render = ::renderSync,
+            updateEquipment = { id, status ->
+                if (updatedStatuses.put(id, status) != status) render()
+            },
+            reloadEquipment = {
+                loadEquipment(reload = true)
+                loadStatusCounts()
+            },
+        )
+        header.syncEquipment.setOnClickListener { lifecycleScope.launch { sync.start() } }
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) { sync.observe() }
+        }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         if (::header.isInitialized) {
             outState.putString(STATE_SEARCH, header.search.text?.toString())
+            outState.putString(STATE_STATUS_FILTER, statusFilter?.name)
             outState.putParcelable(STATE_LIST_POSITION, savedListPosition ?: binding.equipmentList.layoutManager?.onSaveInstanceState())
         }
         super.onSaveInstanceState(outState)
     }
 
-    /** Lê as páginas que faltam; depois de uma falha, continua de onde parou. */
-    private fun loadEquipment() {
-        requestJob?.cancel()
-        status = LoadStatus.Loading
-        render()
+    /**
+     * [narrowed] diz que a busca ou a situação mudaram, e aí a leitura em andamento responde a
+     * outra pergunta: ela é cancelada em vez de enfileirada, senão a lista segue enchendo com o
+     * recorte antigo enquanto o chip já mostra o novo.
+     */
+    private fun loadEquipment(reload: Boolean = false, narrowed: Boolean = false) {
+        if (requestJob?.isActive == true) {
+            if (narrowed) {
+                requestJob?.cancel()
+                reloadPending = false
+            } else {
+                if (reload) reloadPending = true
+                return
+            }
+        }
+
+        val next = if (reload) equipmentService.equipment(appliedSearch, statusFilter) else equipment
+        val silent = reload && !narrowed && equipment.items.isNotEmpty()
+        val statusesBeforeReload = if (reload) updatedStatuses.toMap() else emptyMap()
+        if (!silent) {
+            equipment = next
+            status = LoadStatus.Loading
+            render()
+        }
         requestJob = lifecycleScope.launch {
-            status = try {
-                equipment.loadRemaining(::render)
-                LoadStatus.Complete
+            try {
+                if (silent) next.loadRemaining() else next.loadRemaining(::render)
+                equipment = next
+                // A lista nova já inclui os avisos anteriores ao pedido. Os que chegaram durante a leitura ainda valem.
+                if (reload) updatedStatuses.entries.removeAll { (id, value) -> statusesBeforeReload[id] === value }
+                status = LoadStatus.Complete
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                loadFailure(error, R.string.equipment_loading_error, hasSession = sessions.current != null)
+                if (!silent) status = loadFailure(error, R.string.equipment_loading_error, hasSession = sessions.current != null)
             }
             render()
+            if (reloadPending) {
+                reloadPending = false
+                requestJob = null
+                loadEquipment(reload = true)
+            }
         }
     }
 
-    /** Redesenha a tela a partir do que já chegou, da situação da leitura e do termo de busca. */
+    private fun renderSync(state: EquipmentStatusSyncState) {
+        val progress = state.progress
+        header.syncEquipment.isVisible = state.available
+        header.syncEquipment.isEnabled = state.available && !state.busy
+        header.syncEquipment.text = when {
+            progress != null && progress.total > 0 -> getString(R.string.equipment_sync_progress, progress.done, progress.total)
+            state.busy -> getString(R.string.equipment_sync_updating)
+            else -> getString(R.string.equipment_sync_action)
+        }
+        header.syncMessage.isVisible = state.message != null
+        header.syncMessage.text = state.message?.let(::getString)
+        val messageColor = if (state.message == R.string.equipment_sync_error) R.color.lactec_danger_ink else R.color.lactec_muted
+        header.syncMessage.setTextColor(ContextCompat.getColor(this, messageColor))
+    }
+
+    private fun setUpStatusFilter(restored: OverallStatus?) {
+        statusChips = listOf(
+            header.statusAll to null,
+            header.statusNonCompliant to OverallStatus.NON_COMPLIANT,
+            header.statusAlert to OverallStatus.ALERT,
+            header.statusNormal to OverallStatus.NORMAL,
+            header.statusNoReport to OverallStatus.NO_REPORT,
+            header.statusUnclassified to OverallStatus.UNCLASSIFIED,
+        )
+        statusChips.forEach { (chip, status) -> status?.let(chip::paintStatus) }
+        statusFilter = restored
+        header.statusFilter.check(statusChips.first { it.second == restored }.first.id)
+        header.statusFilter.setOnCheckedStateChangeListener { _, checked ->
+            val chosen = statusChips.firstOrNull { it.first.id == checked.firstOrNull() }?.second
+            if (chosen == statusFilter) return@setOnCheckedStateChangeListener
+            statusFilter = chosen
+            savedListPosition = null
+            loadEquipment(reload = true, narrowed = true)
+            (binding.equipmentList.layoutManager as LinearLayoutManager).scrollToPositionWithOffset(0, 0)
+        }
+    }
+
+    /** Redesenha a tela a partir do que já chegou, da situação da leitura, da busca e do filtro. */
     private fun render() {
-        val loaded = equipment.items
-        val visible = filterEquipment(loaded, header.search.text?.toString().orEmpty())
-        equipmentAdapter.show(visible)
+        val loaded = equipment.items.map { item ->
+            updatedStatuses[item.id]?.let { item.copy(status = it) } ?: item
+        }
+        renderStatusFilter()
+        equipmentAdapter.show(loaded)
         footerAdapter.show(listFooter(equipment, status))
         restoreListPosition()
 
@@ -128,14 +245,50 @@ class EquipmentActivity : PortalActivity() {
         val failure = (status as? LoadStatus.Failed)?.takeIf { loaded.isEmpty() }
         val message = when {
             failure != null -> failure.message
-            status != LoadStatus.Complete || visible.isNotEmpty() -> null
-            loaded.isEmpty() -> R.string.equipment_empty
-            else -> R.string.equipment_no_matches
+            status != LoadStatus.Complete || loaded.isNotEmpty() -> null
+            appliedSearch.isNotEmpty() -> R.string.equipment_no_matches
+            statusFilter != null -> R.string.equipment_no_status_matches
+            else -> R.string.equipment_empty
         }
         header.loading.isVisible = status == LoadStatus.Loading && loaded.isEmpty()
         header.equipmentState.text = message?.let(::getString)
         header.equipmentState.isVisible = message != null
         header.retry.isVisible = failure?.retryable == true
+    }
+
+    /** As quantidades seguem a busca, como no portal web: cada uma diz o que o filtro vai mostrar. */
+    /**
+     * As quantidades vêm contadas pela API, sobre a projeção já gravada, e não do que a lista
+     * baixou até agora: a listagem varre o AutoLAB página a página e contar por ela mostraria
+     * número parcial subindo na tela. "Todos" é a soma das situações, que cobrem o parque todo.
+     */
+    private fun renderStatusFilter() {
+        val counts = statusCounts
+        header.statusFilterSection.isVisible = counts != null
+        if (counts == null) return
+        statusChips.forEach { (chip, status) ->
+            val count = if (status == null) counts.values.sum() else counts[status] ?: 0
+            chip.text = getString(R.string.equipment_status_filter_option, getString(status?.label ?: R.string.equipment_status_all), count)
+            // Como no portal web, "Sem classificação" só aparece quando há equipamento nela.
+            if (status == OverallStatus.UNCLASSIFIED) chip.isVisible = count > 0 || statusFilter == status
+        }
+        header.statusFilterHint.isVisible = (counts[OverallStatus.NO_REPORT] ?: 0) > 0
+    }
+
+    /** Pede as quantidades à API; situação indisponível esconde o filtro, como no portal web. */
+    private fun loadStatusCounts() {
+        countsJob?.cancel()
+        countsJob = lifecycleScope.launch {
+            val counted = try {
+                statusService.counts(appliedSearch)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                null
+            }
+            statusCounts = counted
+            render()
+        }
     }
 
     /** A posição salva pode estar numa página que ainda não chegou, então é tentada a cada uma. */
@@ -153,5 +306,7 @@ class EquipmentActivity : PortalActivity() {
     private companion object {
         const val STATE_SEARCH = "equipment_search"
         const val STATE_LIST_POSITION = "equipment_list_position"
+        const val STATE_STATUS_FILTER = "equipment_status_filter"
+        const val SEARCH_DELAY_MILLIS = 400L
     }
 }
