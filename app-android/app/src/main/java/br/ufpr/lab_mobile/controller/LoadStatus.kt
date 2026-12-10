@@ -10,6 +10,7 @@ import retrofit2.HttpException
 /** Situação da leitura de uma lista da API. */
 internal sealed interface LoadStatus {
     data object Loading : LoadStatus
+    data object MoreAvailable : LoadStatus
     data object Complete : LoadStatus
     data class Failed(@param:StringRes val message: Int, val retryable: Boolean) : LoadStatus
 }
@@ -21,19 +22,22 @@ internal fun loadFailure(error: Exception, @StringRes message: Int, hasSession: 
 }
 
 /**
- * O rodapé da lista, ou `null` quando ela está completa. Enquanto nada chegou também não há
- * rodapé: a situação aparece no lugar da lista.
+ * O rodapé mostra o andamento e oferece a próxima página ou a repetição de um pedido que falhou.
+ * Sem itens, carregamento e erro ficam no cabeçalho. O botão de avançar também atende páginas vazias.
  */
 internal fun Context.listFooter(list: PagedList<*>, status: LoadStatus): ListFooter? {
-    if (list.items.isEmpty()) return null
+    if (list.items.isEmpty() && status != LoadStatus.MoreAvailable) return null
     val total = list.total ?: list.items.size
     return when (status) {
         LoadStatus.Complete -> null
-        LoadStatus.Loading -> ListFooter(getString(R.string.list_loading_more, list.covered, total), loading = true, canRetry = false)
+        LoadStatus.MoreAvailable -> ListFooter(
+            getString(R.string.equipment_page_count, list.items.size, total),
+            actionLabel = R.string.equipment_load_more,
+        )
+        LoadStatus.Loading -> ListFooter(getString(R.string.list_loading_more, list.covered, total), loading = true)
         is LoadStatus.Failed -> ListFooter(
             if (status.retryable) getString(R.string.list_partial_error, list.covered, total) else getString(status.message),
-            loading = false,
-            canRetry = status.retryable,
+            actionLabel = R.string.quote_status_retry.takeIf { status.retryable },
         )
     }
 }

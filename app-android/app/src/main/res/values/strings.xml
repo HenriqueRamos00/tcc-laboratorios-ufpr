@@ -128,6 +128,8 @@
     <string name="equipment_view_accessibility">Ver Equipamento. Número de Série: %1$s. TAG: %2$s.</string>
     <string name="equipment_not_informed">Não informado</string>
     <string name="equipment_loading">Carregando equipamentos…</string>
+    <string name="equipment_load_more">Carregar mais</string>
+    <string name="equipment_page_count">%1$d de %2$d equipamentos carregados</string>
     <string name="equipment_empty">Nenhum equipamento encontrado.</string>
     <string name="equipment_no_matches">Nenhum equipamento corresponde à busca.</string>
     <string name="equipment_no_status_matches">Nenhum equipamento nesta situação.</string>

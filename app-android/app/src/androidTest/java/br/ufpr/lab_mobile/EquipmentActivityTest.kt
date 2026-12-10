@@ -25,7 +25,13 @@ import androidx.test.runner.lifecycle.Stage
 import br.ufpr.lab_mobile.controller.EquipmentActivity
 import br.ufpr.lab_mobile.controller.EquipmentDetailsActivity
 import br.ufpr.lab_mobile.controller.LoginActivity
+import br.ufpr.lab_mobile.model.Equipment
+import br.ufpr.lab_mobile.model.OverallStatus
+import br.ufpr.lab_mobile.model.countByStatus
+import br.ufpr.lab_mobile.model.filterByStatus
+import br.ufpr.lab_mobile.model.filterEquipment
 import br.ufpr.lab_mobile.service.RetrofitProvider
+import com.google.gson.Gson
 import com.google.android.material.chip.Chip
 import com.google.android.material.chip.ChipGroup
 import java.io.File
@@ -53,6 +59,7 @@ import org.junit.runner.RunWith
 class EquipmentActivityTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
+    private val gson = Gson()
     private val retrofitField = RetrofitProvider::class.java.getDeclaredField("retrofit").apply { isAccessible = true }
     private val baseUrlField = RetrofitProvider::class.java.getDeclaredField("currentBaseUrl").apply { isAccessible = true }
     private var oldRetrofit: Any? = null
@@ -93,6 +100,16 @@ class EquipmentActivityTest {
                     }
                     return@addInterceptor response.code(200).body(syncProgress.toResponseBody()).build()
                 }
+                "/api/equipments/status/counts" -> {
+                    val rows = equipmentFixture()
+                    if (events == null && rows.none { it.overallStatus != null }) {
+                        return@addInterceptor response.code(404)
+                            .body("""{"code":"equipment-status-unavailable"}""".toResponseBody()).build()
+                    }
+                    val matching = filterEquipment(rows, request.url.queryParameter("search").orEmpty())
+                    val counts = countByStatus(matching).mapKeys { it.key.code }
+                    return@addInterceptor response.code(200).body(gson.toJson(counts).toResponseBody()).build()
+                }
                 "/api/events" -> {
                     checkNotNull(events)
                     return@addInterceptor response.code(200)
@@ -100,18 +117,22 @@ class EquipmentActivityTest {
                 }
             }
             requests.add(request)
-            val page = request.url.queryParameter("page")?.toInt()
+            val page = request.url.queryParameter("page")!!.toInt()
             if (gatedPage == null || gatedPage == page) responseGate?.await(10, TimeUnit.SECONDS)
             if (offline || (failingPage != null && page == failingPage)) throw IOException("Offline test")
-            val total = numberedTotal
-            val content = if (total == null) body else numberedPage(chain.request(), total) {
-                """{"id":"$it","serialNumber":"SN-$it","tag":"TR-$it"}"""
-            }
-            response.code(status).apply { total?.let { header("X-Total-Count", "$it") } }
-                .body(content.toResponseBody()).build()
+            val pageSize = request.url.queryParameter("pageSize")!!.toInt()
+            val searched = filterEquipment(equipmentFixture(), request.url.queryParameter("search").orEmpty())
+            val matching = filterByStatus(searched, OverallStatus.of(request.url.queryParameter("status")))
+            val items = matching.drop((page - 1) * pageSize).take(pageSize)
+            response.code(status).header("X-Total-Count", matching.size.toString())
+                .body(gson.toJson(items).toResponseBody()).build()
         }.build()
         retrofitField.set(null, RetrofitProvider.retrofit(context.getString(R.string.api_base_url)).newBuilder().client(client).build())
     }
+
+    private fun equipmentFixture(): List<Equipment> = numberedTotal?.let { total ->
+        (1..total).map { Equipment(it.toString(), "SN-$it", "TR-$it", null, null) }
+    } ?: gson.fromJson(body, Array<Equipment>::class.java).toList()
 
     @After
     fun restore() {
@@ -127,9 +148,9 @@ class EquipmentActivityTest {
     fun syncShowsProgressUpdatesCardsAndReloadsOnCompletion() {
         val pipe = Pipe(4096)
         statusEvents = pipe
-        body = """[{"id":"e1","tag":"TR-1","status":null}]"""
+        body = (1..25).joinToString(prefix = "[", postfix = "]") { """{"id":"e$it","tag":"TR-$it","status":null}""" }
         launch()
-        awaitItems(1)
+        awaitItems(20, hasMore = true)
         await("sync is available") { check { activity ->
             activity.findViewById<View>(R.id.syncEquipment).let { it.isShown && it.isEnabled }
         } }
@@ -146,24 +167,26 @@ class EquipmentActivityTest {
         events.writeUtf8("id: 1\nevent: equipamento.atualizado\ndata: {\"id\":\"e1\",\"row\":{\"status\":{\"overall\":\"alerta\"}}}\n\n")
         events.writeUtf8("id: 2\nevent: carga.progresso\ndata: {\"running\":true,\"done\":1,\"total\":2}\n\n")
         events.flush()
-        await("card and counter show the update before reloading") { check { activity ->
+        await("card and progress show the update before reloading") { check { activity ->
             val view = list(activity).findViewHolderForAdapterPosition(1)?.itemView
             view?.findViewById<TextView>(R.id.status)?.text == "Alerta" &&
-                activity.findViewById<Chip>(R.id.statusAlert).text == "Alerta (1)" &&
                 activity.findViewById<TextView>(R.id.syncEquipment).text == "Atualizando… 1 de 2"
         } }
         assertEquals(1, requests.size)
 
-        body = """[{"id":"e1","tag":"TR-1","status":{"overall":"alerta"}}]"""
+        body = body.replaceFirst("\"status\":null", "\"status\":{\"overall\":\"alerta\"}")
         syncProgress = SYNC_IDLE
         events.writeUtf8("id: 3\nevent: carga.concluida\ndata: {\"status\":\"success\"}\n\n").flush()
         await("completion reloads the list and enables the button") { requests.size == 2 && check {
-            it.findViewById<View>(R.id.syncEquipment).isEnabled
+            it.findViewById<View>(R.id.syncEquipment).isEnabled &&
+                it.findViewById<Chip>(R.id.statusAlert)?.text == "Alerta (1)"
         } }
+        awaitItems(20, hasMore = true)
+        assertEquals(listOf("1", "1"), requestedPages())
     }
 
     @Test
-    fun loadingContentPlaceholdersLocalSearchAndDetailsNavigation() {
+    fun loadingContentPlaceholdersServerSearchAndDetailsNavigation() {
         responseGate = CountDownLatch(1)
         launch()
         await("loading visible") { check { it.findViewById<View>(R.id.loading)?.visibility == View.VISIBLE } }
@@ -186,7 +209,9 @@ class EquipmentActivityTest {
         setSearch("  sn-17 ")
         awaitItems(1)
         setSearch(" tr-b ")
-        awaitItems(1)
+        await("the new search replaces the result") { check { activity ->
+            list(activity).findViewHolderForAdapterPosition(1)?.itemView?.findViewById<TextView>(R.id.tag)?.text == "TR-B"
+        } }
         onActivity { activity ->
             val card = list(activity).findViewHolderForAdapterPosition(1)!!.itemView
             assertEquals("TR-B", card.findViewById<TextView>(R.id.tag).text.toString())
@@ -199,7 +224,7 @@ class EquipmentActivityTest {
         awaitItems(0)
         setSearch("   ")
         awaitItems(3)
-        assertEquals("search never fetches again", 1, requests.size)
+        assertEquals(listOf(null, "sn-17", "tr-b", "no matching equipment", null), requests.map { it.url.queryParameter("search") })
     }
 
     @Test
@@ -216,17 +241,18 @@ class EquipmentActivityTest {
     }
 
     @Test
-    fun statusFilterCountsFollowTheSearchAndNarrowTheListWithoutFetching() {
+    fun statusFilterCountsAndListFollowTheServerSearch() {
         body = STATUS_FIXTURE
         launch()
         awaitItems(5)
+        await("status counts available") { check { it.findViewById<View>(R.id.statusFilterSection).isShown } }
         onActivity { activity ->
             assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.statusFilterSection).visibility)
             assertEquals(
-                listOf("Todos (5)", "Não conforme (1)", "Alerta (0)", "Normal (2)", "Sem resultado (1)"),
+                listOf("Todos (4)", "Não conforme (1)", "Alerta (0)", "Normal (2)", "Sem resultado (1)"),
                 visibleChips(activity),
             )
-            assertEquals("one equipment has no situation yet", View.VISIBLE, activity.findViewById<View>(R.id.statusFilterHint).visibility)
+            assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.statusFilterHint).visibility)
             assertEquals("Normal", text(card(activity, 1), R.id.status))
             assertEquals(View.GONE, card(activity, 3).findViewById<View>(R.id.statusField).visibility)
             activity.findViewById<Chip>(R.id.statusNormal).performClick()
@@ -235,12 +261,14 @@ class EquipmentActivityTest {
         onActivity { assertEquals(listOf("SN-1", "SN-4"), (1..2).map { position -> text(card(it, position), R.id.serialNumber) }) }
         setSearch("sn-4")
         awaitItems(1)
+        await("counts reflect the search") { check { it.findViewById<Chip>(R.id.statusNormal)?.text == "Normal (1)" } }
         onActivity { assertEquals(listOf("Todos (1)", "Não conforme (0)", "Alerta (0)", "Normal (1)", "Sem resultado (0)"), visibleChips(it)) }
         setSearch("sn-2")
-        awaitState(R.string.equipment_no_status_matches)
+        awaitState(R.string.equipment_no_matches)
         awaitItems(0)
         setSearch("nothing")
-        awaitState(R.string.equipment_no_matches)
+        await("the empty search reached the API") { requests.lastOrNull()?.url?.queryParameter("search") == "nothing" }
+        awaitItems(0)
         setSearch("")
         awaitItems(2)
         scenario!!.recreate()
@@ -250,7 +278,9 @@ class EquipmentActivityTest {
             activity.findViewById<Chip>(R.id.statusAll).performClick()
         }
         awaitItems(5)
-        assertEquals("only the recreation fetches again", 2, requests.size)
+        assertEquals("normal", requests.toList()[requests.size - 2].url.queryParameter("status"))
+        assertNull(requests.last().url.queryParameter("status"))
+        assertTrue(requestedPages().all { it == "1" })
     }
 
     @Test
@@ -268,6 +298,7 @@ class EquipmentActivityTest {
         body = """[{"id":"x","serialNumber":"SN-X","tag":"TR-X","status":{"overall":"sem-classificacao"}}]"""
         launch()
         awaitItems(1)
+        await("status counts available") { check { it.findViewById<View>(R.id.statusFilterSection).isShown } }
         onActivity { activity ->
             assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.statusUnclassified).visibility)
             assertEquals("Sem classificação (1)", activity.findViewById<Chip>(R.id.statusUnclassified).text.toString())
@@ -296,7 +327,7 @@ class EquipmentActivityTest {
         awaitState(R.string.equipment_empty)
         awaitItems(0)
         setSearch("anything")
-        awaitState(R.string.equipment_empty)
+        awaitState(R.string.equipment_no_matches)
         onActivity { assertEquals(View.GONE, it.findViewById<View>(R.id.retry).visibility) }
     }
 
@@ -325,15 +356,19 @@ class EquipmentActivityTest {
     }
 
     @Test
-    fun firstPageIsShownWhileTheNextOnesArriveWithoutMovingTheList() {
+    fun scrollingRequestsTheNextPageAndKeepsTheVisiblePosition() {
         numberedTotal = 45
         gatedPage = 2
         responseGate = CountDownLatch(1)
         launch()
-        // Cabeçalho + 20 equipamentos + rodapé com o andamento.
-        await("first page shown before the second arrives") { check {
-            list(it).adapter!!.itemCount == 22 && it.findViewById<View>(R.id.loading)?.visibility == View.GONE
+        awaitItems(20, hasMore = true)
+        assertEquals(listOf("1"), requestedPages())
+        onActivity { (list(it).layoutManager as LinearLayoutManager).scrollToPositionWithOffset(12, 0) }
+        await("scrolled to the middle of the first page") { check {
+            (list(it).layoutManager as LinearLayoutManager).findFirstVisibleItemPosition() == 12
         } }
+        onActivity { list(it).scrollBy(0, dp(1400)) }
+        await("approaching the end requests page two") { requestedPages() == listOf("1", "2") }
         onActivity { (list(it).layoutManager as LinearLayoutManager).scrollToPositionWithOffset(21, 0) }
         await("footer tells the progress") { check {
             it.findViewById<TextView>(R.id.moreMessage)?.text == context.getString(R.string.list_loading_more, 20, 45) &&
@@ -344,30 +379,35 @@ class EquipmentActivityTest {
         var top = 0
         onActivity { top = list(it).findViewHolderForAdapterPosition(8)!!.itemView.top }
         responseGate!!.countDown()
-        awaitItems(45)
+        awaitItems(40, hasMore = true)
         onActivity {
             assertEquals(8, (list(it).layoutManager as LinearLayoutManager).findFirstVisibleItemPosition())
             assertEquals("arriving pages never move what the client reads", top, list(it).findViewHolderForAdapterPosition(8)!!.itemView.top)
         }
-        assertEquals(listOf("1", "2", "3"), requests.map { it.url.queryParameter("page") })
+        assertEquals(listOf("1", "2"), requestedPages())
+        clickLoadMore()
+        awaitItems(45)
+        assertEquals(listOf("1", "2", "3"), requestedPages())
     }
 
     @Test
-    fun searchWhilePagesArriveOnlySaysNoMatchWhenTheListIsComplete() {
+    fun searchStartsAtPageOneAndDoesNotKeepAnEarlierRequest() {
         numberedTotal = 45
         gatedPage = 2
         responseGate = CountDownLatch(1)
         launch()
-        await("first page shown") { check { list(it).adapter!!.itemCount == 22 } }
+        awaitItems(20, hasMore = true)
+        clickLoadMore()
+        await("second unfiltered page is in flight") { requestedPages() == listOf("1", "2") }
         setSearch("SN-45")
-        await("no match yet, but still loading") { check {
-            list(it).adapter!!.itemCount == 2 && it.findViewById<View>(R.id.equipmentState).visibility == View.GONE &&
-                it.findViewById<TextView>(R.id.moreMessage)?.text == context.getString(R.string.list_loading_more, 20, 45)
-        } }
-        responseGate!!.countDown()
         awaitItems(1)
+        assertEquals("SN-45", requests.last().url.queryParameter("search"))
+        assertEquals(listOf("1", "2", "1"), requestedPages())
+        onActivity { assertEquals("SN-45", text(card(it, 1), R.id.serialNumber)) }
+        responseGate!!.countDown()
         setSearch("SN-99")
         awaitState(R.string.equipment_no_matches)
+        assertEquals(listOf("1", "2", "1", "1"), requestedPages())
     }
 
     @Test
@@ -375,7 +415,9 @@ class EquipmentActivityTest {
         numberedTotal = 45
         failingPage = 2
         launch()
-        await("first page kept after the second failed") { check { list(it).adapter!!.itemCount == 22 } }
+        awaitItems(20, hasMore = true)
+        clickLoadMore()
+        await("second page requested") { requestedPages() == listOf("1", "2") }
         onActivity {
             assertEquals(View.GONE, it.findViewById<View>(R.id.equipmentState).visibility)
             assertEquals(View.GONE, it.findViewById<View>(R.id.retry).visibility)
@@ -388,22 +430,25 @@ class EquipmentActivityTest {
         } }
         failingPage = null
         onActivity { it.findViewById<View>(R.id.moreRetry).performClick() }
-        awaitItems(45)
-        assertEquals(listOf("1", "2", "2", "3"), requests.map { it.url.queryParameter("page") })
+        awaitItems(40, hasMore = true)
+        assertEquals(listOf("1", "2", "2"), requestedPages())
     }
 
     @Test
     fun recreationRestoresAPositionBeyondTheFirstPage() {
         numberedTotal = 45
         launch()
-        awaitItems(45)
+        awaitItems(20, hasMore = true)
+        clickLoadMore()
+        awaitItems(40, hasMore = true)
         onActivity { (list(it).layoutManager as LinearLayoutManager).scrollToPositionWithOffset(35, -20) }
         await("scrolled to equipment 35") { check { (list(it).layoutManager as LinearLayoutManager).findFirstVisibleItemPosition() == 35 } }
         scenario!!.recreate()
-        awaitItems(45)
+        awaitItems(40, hasMore = true)
         await("position restored once its page arrived") { check {
             (list(it).layoutManager as LinearLayoutManager).findFirstVisibleItemPosition() == 35
         } }
+        assertEquals(listOf("1", "2", "1", "2"), requestedPages())
     }
 
     @Test
@@ -446,8 +491,10 @@ class EquipmentActivityTest {
             """{"id":"$it","serialNumber":"SN-$it","tag":"TR-$it"}"""
         }
         launch()
-        awaitItems(30)
+        awaitItems(20, hasMore = true)
         setSearch("  tr- ")
+        await("search reaches the API") { requests.lastOrNull()?.url?.queryParameter("search") == "tr-" }
+        awaitItems(20, hasMore = true)
         onActivity { (list(it).layoutManager as LinearLayoutManager).scrollToPositionWithOffset(12, -20) }
         await("scrolled to equipment 12") { check { (list(it).layoutManager as LinearLayoutManager).findFirstVisibleItemPosition() == 12 } }
         var offset = 0
@@ -457,7 +504,7 @@ class EquipmentActivityTest {
         }
         await("drawer open") { check { it.findViewById<DrawerLayout>(R.id.portalDrawer).isDrawerOpen(Gravity.RIGHT) } }
         scenario!!.recreate()
-        awaitItems(30)
+        awaitItems(20, hasMore = true)
         await("filtered list position restored after reload") { check {
             val manager = list(it).layoutManager as LinearLayoutManager
             manager.findFirstVisibleItemPosition() == 12 && manager.findViewByPosition(12)?.top == offset
@@ -469,7 +516,8 @@ class EquipmentActivityTest {
             (list(it).layoutManager as LinearLayoutManager).scrollToPositionWithOffset(0, 0)
         }
         await("search restored") { check { it.findViewById<EditText>(R.id.search)?.text?.toString() == "  tr- " } }
-        assertEquals(2, requests.size)
+        assertEquals(listOf(null, "tr-", "tr-"), requests.map { it.url.queryParameter("search") })
+        assertEquals(listOf("1", "1", "1"), requestedPages())
     }
 
     @Test
@@ -553,8 +601,23 @@ class EquipmentActivityTest {
         return (0 until group.childCount).map(group::getChildAt).filter { it.visibility == View.VISIBLE }
             .map { (it as Chip).text.toString() }
     }
-    private fun awaitItems(count: Int) = await("$count equipment cards") { check {
-        list(it).adapter!!.itemCount == count + 1 && !list(it).isComputingLayout && !list(it).hasPendingAdapterUpdates() &&
+    private fun requestedPages() = requests.map { it.url.queryParameter("page") }
+    private fun clickLoadMore() {
+        onActivity {
+            val list = list(it)
+            list.scrollToPosition(list.adapter!!.itemCount - 1)
+        }
+        await("load more available") { check {
+            it.findViewById<TextView>(R.id.moreRetry)?.let { button ->
+                button.isShown && button.text == context.getString(R.string.equipment_load_more)
+            } == true
+        } }
+        onActivity { it.findViewById<View>(R.id.moreRetry).performClick() }
+    }
+
+    private fun awaitItems(count: Int, hasMore: Boolean = false) = await("$count equipment cards") { check {
+        val expectedItems = count + if (hasMore) 2 else 1
+        list(it).adapter!!.itemCount == expectedItems && !list(it).isComputingLayout && !list(it).hasPendingAdapterUpdates() &&
             it.findViewById<View>(R.id.loading)?.visibility != View.VISIBLE
     } }
     private fun awaitState(message: Int) = await("equipment state $message") { check {

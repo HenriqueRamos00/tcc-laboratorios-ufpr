@@ -51,7 +51,9 @@ class EquipmentActivity : PortalActivity() {
     private var status: LoadStatus = LoadStatus.Loading
     private var requestJob: Job? = null
     private var reloadPending = false
+    private var nextPagePending = false
     private var savedListPosition: Parcelable? = null
+    private var pagesToRestore = 0
     /** Busca já enviada à API; o texto digitado só vira esta depois do intervalo de digitação. */
     private var appliedSearch: String = ""
     /** Quantidades por situação, contadas pela API; `null` enquanto não há resposta. */
@@ -82,21 +84,36 @@ class EquipmentActivity : PortalActivity() {
         val retrofit = RetrofitProvider.retrofit(getString(R.string.api_base_url))
         equipmentService = EquipmentService(retrofit.create(EquipmentApiService::class.java))
         statusService = EquipmentStatusService(retrofit)
-        equipment = equipmentService.equipment()
-        binding.equipmentList.layoutManager = LinearLayoutManager(this)
+        val searchText = savedInstanceState?.getString(STATE_SEARCH).orEmpty()
+        appliedSearch = searchText.trim()
+        statusFilter = savedInstanceState?.getString(STATE_STATUS_FILTER)?.let(OverallStatus::valueOf)
+        equipment = equipmentService.equipment(appliedSearch, statusFilter)
+        val layoutManager = LinearLayoutManager(this)
+        binding.equipmentList.layoutManager = layoutManager
         header = EquipmentListHeaderBinding.inflate(layoutInflater, binding.equipmentList, false)
         // The header scrolls with the cards so enlarged text and the keyboard leave every field reachable.
         binding.equipmentList.adapter = ConcatAdapter(FixedViewAdapter(header.root), equipmentAdapter, footerAdapter)
         binding.equipmentList.addOnScrollListener(object : RecyclerView.OnScrollListener() {
             override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
                 // Quem rolou a lista não quer ser levado de volta quando a próxima página chegar.
-                if (newState != RecyclerView.SCROLL_STATE_IDLE) savedListPosition = null
+                if (newState != RecyclerView.SCROLL_STATE_IDLE) clearSavedPosition()
+            }
+
+            override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
+                if (dy <= 0 || status != LoadStatus.MoreAvailable) return
+                // O cabeçalho ocupa a posição zero. O último card tem posição igual ao tamanho do adapter.
+                if (layoutManager.findLastVisibleItemPosition() >= equipmentAdapter.itemCount - PREFETCH_DISTANCE) {
+                    recyclerView.post {
+                        if (status == LoadStatus.MoreAvailable && !isFinishing) loadEquipment()
+                    }
+                }
             }
         })
         savedListPosition = savedInstanceState?.let {
             BundleCompat.getParcelable(it, STATE_LIST_POSITION, Parcelable::class.java)
         }
-        header.search.setText(savedInstanceState?.getString(STATE_SEARCH).orEmpty())
+        if (savedListPosition != null) pagesToRestore = savedInstanceState?.getInt(STATE_LOADED_PAGES) ?: 0
+        header.search.setText(searchText)
         header.search.doAfterTextChanged { typed ->
             val term = typed?.toString().orEmpty().trim()
             searchJob?.cancel()
@@ -104,8 +121,8 @@ class EquipmentActivity : PortalActivity() {
                 delay(SEARCH_DELAY_MILLIS)
                 if (term == appliedSearch) return@launch
                 appliedSearch = term
-                savedListPosition = null
-                (binding.equipmentList.layoutManager as LinearLayoutManager).scrollToPositionWithOffset(0, 0)
+                clearSavedPosition()
+                layoutManager.scrollToPositionWithOffset(0, 0)
                 loadEquipment(reload = true, narrowed = true)
                 loadStatusCounts()
             }
@@ -118,7 +135,7 @@ class EquipmentActivity : PortalActivity() {
                 true
             }
         }
-        setUpStatusFilter(savedInstanceState?.getString(STATE_STATUS_FILTER)?.let(OverallStatus::valueOf))
+        setUpStatusFilter()
         header.retry.setOnClickListener { loadEquipment() }
         loadEquipment()
 
@@ -127,7 +144,11 @@ class EquipmentActivity : PortalActivity() {
             statusService,
             render = ::renderSync,
             updateEquipment = { id, status ->
-                if (updatedStatuses.put(id, status) != status) render()
+                val loaded = equipment.items.any { it.id == id }
+                if (loaded || requestJob?.isActive == true) {
+                    val changed = updatedStatuses.put(id, status) != status
+                    if (loaded && changed) render()
+                }
             },
             reloadEquipment = {
                 loadEquipment(reload = true)
@@ -142,9 +163,13 @@ class EquipmentActivity : PortalActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         if (::header.isInitialized) {
-            outState.putString(STATE_SEARCH, header.search.text?.toString())
+            val searchText = header.search.text?.toString().orEmpty()
+            outState.putString(STATE_SEARCH, searchText)
             outState.putString(STATE_STATUS_FILTER, statusFilter?.name)
-            outState.putParcelable(STATE_LIST_POSITION, savedListPosition ?: binding.equipmentList.layoutManager?.onSaveInstanceState())
+            if (searchText.trim() == appliedSearch) {
+                outState.putParcelable(STATE_LIST_POSITION, savedListPosition ?: binding.equipmentList.layoutManager?.onSaveInstanceState())
+                outState.putInt(STATE_LOADED_PAGES, maxOf(pagesToRestore, equipment.pagesLoaded))
+            }
         }
         super.onSaveInstanceState(outState)
     }
@@ -159,13 +184,20 @@ class EquipmentActivity : PortalActivity() {
             if (narrowed) {
                 requestJob?.cancel()
                 reloadPending = false
+                nextPagePending = false
             } else {
                 if (reload) reloadPending = true
+                else if (status == LoadStatus.MoreAvailable) nextPagePending = true
                 return
             }
         }
 
         val next = if (reload) equipmentService.equipment(appliedSearch, statusFilter) else equipment
+        val pagesToLoad = when {
+            narrowed -> 1
+            reload -> equipment.pagesLoaded.coerceAtLeast(1)
+            else -> maxOf(next.pagesLoaded + 1, pagesToRestore)
+        }
         val silent = reload && !narrowed && equipment.items.isNotEmpty()
         val statusesBeforeReload = if (reload) updatedStatuses.toMap() else emptyMap()
         if (!silent) {
@@ -175,22 +207,29 @@ class EquipmentActivity : PortalActivity() {
         }
         requestJob = lifecycleScope.launch {
             try {
-                if (silent) next.loadRemaining() else next.loadRemaining(::render)
+                while (!next.isComplete && next.pagesLoaded < pagesToLoad) {
+                    next.loadNextPage()
+                    if (!silent) render()
+                }
                 equipment = next
                 // A lista nova já inclui os avisos anteriores ao pedido. Os que chegaram durante a leitura ainda valem.
                 if (reload) updatedStatuses.entries.removeAll { (id, value) -> statusesBeforeReload[id] === value }
-                status = LoadStatus.Complete
+                status = if (next.isComplete) LoadStatus.Complete else LoadStatus.MoreAvailable
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
                 if (!silent) status = loadFailure(error, R.string.equipment_loading_error, hasSession = sessions.current != null)
             }
-            render()
-            if (reloadPending) {
-                reloadPending = false
-                requestJob = null
-                loadEquipment(reload = true)
+            if (updatedStatuses.isNotEmpty()) {
+                updatedStatuses.keys.retainAll(equipment.items.mapTo(hashSetOf(), Equipment::id))
             }
+            render()
+            requestJob = null
+            val refresh = reloadPending
+            val loadMore = nextPagePending && status == LoadStatus.MoreAvailable
+            reloadPending = false
+            if (!refresh) nextPagePending = false
+            if (refresh || loadMore) loadEquipment(reload = refresh)
         }
     }
 
@@ -209,7 +248,7 @@ class EquipmentActivity : PortalActivity() {
         header.syncMessage.setTextColor(ContextCompat.getColor(this, messageColor))
     }
 
-    private fun setUpStatusFilter(restored: OverallStatus?) {
+    private fun setUpStatusFilter() {
         statusChips = listOf(
             header.statusAll to null,
             header.statusNonCompliant to OverallStatus.NON_COMPLIANT,
@@ -219,13 +258,12 @@ class EquipmentActivity : PortalActivity() {
             header.statusUnclassified to OverallStatus.UNCLASSIFIED,
         )
         statusChips.forEach { (chip, status) -> status?.let(chip::paintStatus) }
-        statusFilter = restored
-        header.statusFilter.check(statusChips.first { it.second == restored }.first.id)
+        header.statusFilter.check(statusChips.first { it.second == statusFilter }.first.id)
         header.statusFilter.setOnCheckedStateChangeListener { _, checked ->
             val chosen = statusChips.firstOrNull { it.first.id == checked.firstOrNull() }?.second
             if (chosen == statusFilter) return@setOnCheckedStateChangeListener
             statusFilter = chosen
-            savedListPosition = null
+            clearSavedPosition()
             loadEquipment(reload = true, narrowed = true)
             (binding.equipmentList.layoutManager as LinearLayoutManager).scrollToPositionWithOffset(0, 0)
         }
@@ -291,11 +329,16 @@ class EquipmentActivity : PortalActivity() {
         }
     }
 
-    /** A posição salva pode estar numa página que ainda não chegou, então é tentada a cada uma. */
     private fun restoreListPosition() {
         val position = savedListPosition ?: return
+        if (equipment.pagesLoaded < pagesToRestore && !equipment.isComplete) return
         binding.equipmentList.layoutManager?.onRestoreInstanceState(position)
-        if (status == LoadStatus.Complete) savedListPosition = null
+        clearSavedPosition()
+    }
+
+    private fun clearSavedPosition() {
+        savedListPosition = null
+        pagesToRestore = 0
     }
 
     override fun onResume() {
@@ -306,7 +349,9 @@ class EquipmentActivity : PortalActivity() {
     private companion object {
         const val STATE_SEARCH = "equipment_search"
         const val STATE_LIST_POSITION = "equipment_list_position"
+        const val STATE_LOADED_PAGES = "equipment_loaded_pages"
         const val STATE_STATUS_FILTER = "equipment_status_filter"
         const val SEARCH_DELAY_MILLIS = 400L
+        const val PREFETCH_DISTANCE = 3
     }
 }

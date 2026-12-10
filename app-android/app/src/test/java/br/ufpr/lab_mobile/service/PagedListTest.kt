@@ -12,6 +12,33 @@ import org.junit.Test
 
 class PagedListTest {
     @Test
+    fun `reading one page leaves later pages for the next call`() = runBlocking {
+        val requested = mutableListOf<Int>()
+        val list = PagedList(2) { page ->
+            requested += page
+            PageResult(if (page == 2) emptyList() else listOf(page), total = 6)
+        }
+
+        list.loadNextPage()
+        assertEquals(listOf(1), requested)
+        assertEquals(listOf(1), list.items)
+        assertEquals(1, list.pagesLoaded)
+        assertFalse(list.isComplete)
+
+        list.loadNextPage()
+        assertEquals(listOf(1, 2), requested)
+        assertEquals(listOf(1), list.items)
+        assertEquals(2, list.pagesLoaded)
+        assertFalse(list.isComplete)
+
+        list.loadNextPage()
+        list.loadNextPage()
+        assertEquals(listOf(1, 2, 3), requested)
+        assertEquals(listOf(1, 3), list.items)
+        assertTrue(list.isComplete)
+    }
+
+    @Test
     fun `every page is delivered as soon as it arrives`() = runBlocking {
         val list = PagedList(2) { page -> PageResult(listOf("$page-a", "$page-b").take(if (page == 3) 1 else 2), total = 5) }
         val seen = mutableListOf<List<String>>()

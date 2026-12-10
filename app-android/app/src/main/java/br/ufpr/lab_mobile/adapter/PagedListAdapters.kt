@@ -3,6 +3,7 @@ package br.ufpr.lab_mobile.adapter
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import androidx.annotation.StringRes
 import androidx.core.view.isVisible
 import androidx.recyclerview.widget.RecyclerView
 import br.ufpr.lab_mobile.databinding.ItemListFooterBinding
@@ -31,10 +32,14 @@ abstract class GrowingListAdapter<T, VH : RecyclerView.ViewHolder> : RecyclerVie
 }
 
 /** O fim de uma lista que ainda não está completa: o andamento da leitura ou a falha. */
-internal data class ListFooter(val message: String, val loading: Boolean, val canRetry: Boolean)
+internal data class ListFooter(
+    val message: String,
+    val loading: Boolean = false,
+    @get:StringRes val actionLabel: Int? = null,
+)
 
 /** Rodapé que só existe enquanto a lista não está completa. */
-internal class ListFooterAdapter(private val onRetry: () -> Unit) : RecyclerView.Adapter<ListFooterAdapter.FooterViewHolder>() {
+internal class ListFooterAdapter(private val onAction: () -> Unit) : RecyclerView.Adapter<ListFooterAdapter.FooterViewHolder>() {
     private var footer: ListFooter? = null
 
     override fun getItemCount() = if (footer == null) 0 else 1
@@ -62,8 +67,9 @@ internal class ListFooterAdapter(private val onRetry: () -> Unit) : RecyclerView
     inner class FooterViewHolder(private val binding: ItemListFooterBinding) : RecyclerView.ViewHolder(binding.root) {
         fun bind(footer: ListFooter) = with(binding) {
             moreLoading.isVisible = footer.loading
-            moreRetry.isVisible = footer.canRetry
-            moreRetry.setOnClickListener { onRetry() }
+            moreRetry.isVisible = footer.actionLabel != null
+            footer.actionLabel?.let(moreRetry::setText)
+            moreRetry.setOnClickListener { onAction() }
             // Só a falha é anunciada; o andamento muda a cada página.
             moreMessage.accessibilityLiveRegion =
                 if (footer.loading) View.ACCESSIBILITY_LIVE_REGION_NONE else View.ACCESSIBILITY_LIVE_REGION_POLITE

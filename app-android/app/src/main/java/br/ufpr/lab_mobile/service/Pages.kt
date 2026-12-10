@@ -9,8 +9,7 @@ internal class PageResult<T>(val items: List<T>, val total: Int?)
 /**
  * Uma lista da API lida página a página, na ordem recebida.
  *
- * [items] cresce a cada página. Uma falha não descarta o que já chegou: a exceção sai de
- * [loadRemaining] e a próxima chamada continua da página que falhou.
+ * [items] cresce a cada página. Uma falha preserva os itens e a posição da próxima página.
  */
 class PagedList<T> internal constructor(
     private val pageSize: Int,
@@ -28,19 +27,25 @@ class PagedList<T> internal constructor(
     var isComplete = false
         private set
 
+    internal val pagesLoaded: Int get() = nextPage - 1
+
     /** Quantos itens da API as páginas já lidas cobrem, para mostrar o andamento. */
-    val covered: Int get() = ((nextPage - 1) * pageSize).coerceAtMost(total ?: items.size)
+    val covered: Int get() = (pagesLoaded * pageSize).coerceAtMost(total ?: items.size)
+
+    internal suspend fun loadNextPage() {
+        if (isComplete) return
+        val result = loadPage(nextPage)
+        items = items + result.items
+        total = result.total
+        // Uma página pode vir vazia mesmo quando o total indica que há outras páginas.
+        isComplete = result.total == null || nextPage * pageSize >= result.total
+        nextPage++
+    }
 
     /** Lê as páginas que faltam, chamando [onPage] depois de cada uma. */
     suspend fun loadRemaining(onPage: () -> Unit = {}) {
         while (!isComplete) {
-            val result = loadPage(nextPage)
-            items = items + result.items
-            total = result.total
-            // Sem total no header não há como saber se existe a próxima. Com ele, uma página vazia
-            // não encerra a lista: a API omite da página os itens que ela não pode mostrar.
-            isComplete = result.total == null || nextPage * pageSize >= result.total
-            nextPage++
+            loadNextPage()
             onPage()
         }
     }
