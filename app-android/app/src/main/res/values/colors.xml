@@ -5,6 +5,7 @@
     <color name="lactec_primary">#18A5B8</color>
     <color name="lactec_primary_dark">#0E8A9C</color>
     <color name="lactec_nav">#0F4C5C</color>
+    <color name="lactec_dock">#000000</color>
     <color name="lactec_ink">#0B2230</color>
     <color name="lactec_muted">#5D7480</color>
     <color name="lactec_line">#E4E8EA</color>

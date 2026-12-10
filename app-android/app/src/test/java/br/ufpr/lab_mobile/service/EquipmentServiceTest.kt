@@ -65,7 +65,7 @@ class EquipmentServiceTest {
     fun `a failing page is reported and keeps the equipment that already arrived`() = runBlocking {
         var failing = true
         val api = object : FakeEquipmentApi() {
-            override suspend fun getEquipment(page: Int, pageSize: Int): Response<List<Equipment>> =
+            override suspend fun getEquipment(page: Int, pageSize: Int, search: String?, status: String?): Response<List<Equipment>> =
                 if (page > 1 && failing) Response.error(502, "{}".toResponseBody())
                 else Response.success(List(pageSize) { Equipment("e-$it", null, null, null, null) },
                     okhttp3.Headers.headersOf("X-Total-Count", "30"))
@@ -117,7 +117,7 @@ class EquipmentServiceTest {
     fun `network failure and cancellation are preserved`() = runBlocking {
         listOf(IOException("Offline"), CancellationException("Cancelled")).forEach { failure ->
             val api = object : FakeEquipmentApi() {
-                override suspend fun getEquipment(page: Int, pageSize: Int): Response<List<Equipment>> = throw failure
+                override suspend fun getEquipment(page: Int, pageSize: Int, search: String?, status: String?): Response<List<Equipment>> = throw failure
             }
             try {
                 EquipmentService(api).allEquipment()
@@ -165,7 +165,7 @@ class EquipmentServiceTest {
     }
 
     private open class FakeEquipmentApi : EquipmentApiService {
-        override suspend fun getEquipment(page: Int, pageSize: Int): Response<List<Equipment>> = throw NotImplementedError()
+        override suspend fun getEquipment(page: Int, pageSize: Int, search: String?, status: String?): Response<List<Equipment>> = throw NotImplementedError()
         override suspend fun getEquipmentDetail(id: String): Response<EquipmentDetail> = throw NotImplementedError()
         override suspend fun getEquipmentReports(id: String, page: Int, pageSize: Int): Response<List<EquipmentReport>> =
             throw NotImplementedError()

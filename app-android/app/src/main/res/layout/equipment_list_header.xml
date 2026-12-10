@@ -34,6 +34,23 @@
         android:textColor="@color/lactec_ink"
         android:textSize="17sp"
         android:textStyle="bold" />
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/syncEquipment"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:minHeight="48dp"
+        android:text="@string/equipment_sync_action"
+        android:textAllCaps="false"
+        android:visibility="gone"
+        app:cornerRadius="7dp" />
+    <TextView
+        android:id="@+id/syncMessage"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:accessibilityLiveRegion="polite"
+        android:textSize="13sp"
+        android:visibility="gone" />
     <com.google.android.material.textfield.TextInputLayout
         style="@style/Widget.Lactec.TextInputLayout"
         android:layout_width="match_parent"
