@@ -1,0 +1,34 @@
+# Regras que o compilador passa a cobrar, para a disciplina de hoje nao depender de memoria.
+#
+# As tres foram escolhidas porque o projeto ja as cumpre: 420 arquivos com namespace de escopo
+# de arquivo e nenhum desalinhado com a pasta. Ligadas, elas protegem esse estado em vez de
+# pedir conserto. A IDE0161 e a que mais importa no dia a dia: o padrao do Visual Studio para
+# arquivo novo e namespace com chaves, entao sem esta linha o proximo arquivo criado pela IDE
+# nasce fora do padrao do resto.
+
+root = true
+
+[*.cs]
+indent_style = space
+indent_size = 4
+charset = utf-8
+trim_trailing_whitespace = true
+insert_final_newline = true
+
+# O namespace acompanha a pasta (IDE0130).
+dotnet_style_namespace_match_folder = true
+dotnet_diagnostic.IDE0130.severity = warning
+
+# Namespace de escopo de arquivo, sem chaves (IDE0161).
+csharp_style_namespace_declarations = file_scoped
+dotnet_diagnostic.IDE0161.severity = warning
+
+# Using que ninguem usa (IDE0005).
+dotnet_diagnostic.IDE0005.severity = warning
+
+# Migracao do EF Core e arquivo gerado: nasce com chaves e com using que o gerador escolhe.
+[Portal.Adapters/PortalStore/Migrations/*.cs]
+generated_code = true
+dotnet_diagnostic.IDE0130.severity = none
+dotnet_diagnostic.IDE0161.severity = none
+dotnet_diagnostic.IDE0005.severity = none

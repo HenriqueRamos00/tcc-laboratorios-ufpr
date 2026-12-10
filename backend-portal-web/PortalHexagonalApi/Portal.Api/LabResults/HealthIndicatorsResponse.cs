@@ -174,7 +174,7 @@ public sealed record UnreadableResultResponse
 }
 
 /// <summary>
-/// <see cref="Resultado"/> viaja como texto, e nao como booleano nem como numero de enum.
+/// <c>Resultado</c> viaja como texto, e nao como booleano nem como numero de enum.
 /// Booleano nao tem onde por o terceiro desfecho, e numero obriga a tela a conhecer a ordem
 /// de declaracao do enum, que muda sem ninguem perceber ao inserir um caso no meio.
 /// </summary>

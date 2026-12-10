@@ -86,12 +86,12 @@ public static class PortalSourceRegistration
         client.Timeout = TimeSpan.FromSeconds(10);
     }
 
+    // A proposta escrita a mao continua valendo; o orcamento sem arquivo recebe a pagina
+    // gerada a partir dele mesmo, para o botao de baixar nunca cair no vazio na demonstracao.
     private static IServiceCollection AddLactec(
         IServiceCollection services, IConfiguration configuration, bool useDemoData)
     {
         services.AddScoped<IForRecordingClientDecisions, ClientDecisionRecording>();
-        // A proposta escrita a mao continua valendo; o orcamento sem arquivo recebe a pagina
-        // gerada a partir dele mesmo, para o botao de baixar nunca cair no vazio na demonstracao.
         services.AddScoped<IQuoteDocumentRepository>(provider =>
             new GeneratedQuoteDocumentRepository(
                 provider.GetRequiredService<IQuoteRepository>(),
