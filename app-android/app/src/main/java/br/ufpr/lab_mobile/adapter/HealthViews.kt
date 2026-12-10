@@ -8,6 +8,7 @@ import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.annotation.ColorRes
+import androidx.annotation.StringRes
 import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
 import br.ufpr.lab_mobile.R
@@ -132,6 +133,7 @@ internal fun OilType.displayText(resources: Resources): String? {
     return resources.getString(R.string.health_oil_type, description)
 }
 
+@get:StringRes
 internal val LimitAbsence.label: Int
     get() = when (this) {
         LimitAbsence.WITHOUT_CRITERION -> R.string.health_limit_without_criterion
@@ -148,6 +150,7 @@ private fun stack(item: ItemHealthResultBinding) {
     listOf(item.value, item.variation).forEach { it.gravity = Gravity.START }
 }
 
+@get:StringRes
 internal val LabClassification.label: Int
     get() = when (this) {
         LabClassification.NORMAL -> R.string.health_classification_normal

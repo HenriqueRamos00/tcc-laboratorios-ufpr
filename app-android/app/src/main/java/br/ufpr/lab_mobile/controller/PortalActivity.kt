@@ -25,6 +25,17 @@ abstract class PortalActivity : AppCompatActivity() {
     protected open val greeting: TextView? get() = findViewById(R.id.quotes_greeting)
     private var redirecting = false
 
+    /** Toda tela protegida ganha as faixas das barras assim que declara o seu conteúdo. */
+    override fun setContentView(view: android.view.View?) {
+        super.setContentView(view)
+        paintSystemBars()
+    }
+
+    override fun setContentView(layoutResID: Int) {
+        super.setContentView(layoutResID)
+        paintSystemBars()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val initial = sessions.current

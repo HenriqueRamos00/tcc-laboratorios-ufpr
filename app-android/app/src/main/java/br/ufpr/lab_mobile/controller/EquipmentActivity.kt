@@ -7,6 +7,7 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.TextView
 import androidx.activity.enableEdgeToEdge
 import androidx.core.content.ContextCompat
+import androidx.core.os.BundleCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
@@ -28,9 +29,6 @@ import br.ufpr.lab_mobile.databinding.EquipmentListHeaderBinding
 import br.ufpr.lab_mobile.model.Equipment
 import br.ufpr.lab_mobile.model.EquipmentStatus
 import br.ufpr.lab_mobile.model.OverallStatus
-import br.ufpr.lab_mobile.model.countByStatus
-import br.ufpr.lab_mobile.model.filterByStatus
-import br.ufpr.lab_mobile.model.filterEquipment
 import br.ufpr.lab_mobile.service.EquipmentApiService
 import br.ufpr.lab_mobile.service.EquipmentService
 import br.ufpr.lab_mobile.service.EquipmentStatusService
@@ -39,6 +37,7 @@ import br.ufpr.lab_mobile.service.RetrofitProvider
 import com.google.android.material.chip.Chip
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 class EquipmentActivity : PortalActivity() {
@@ -46,12 +45,19 @@ class EquipmentActivity : PortalActivity() {
     private lateinit var header: EquipmentListHeaderBinding
     private var portalDrawer: PortalDrawer? = null
     private lateinit var equipmentService: EquipmentService
+    private lateinit var statusService: EquipmentStatusService
     private lateinit var equipment: PagedList<Equipment>
     private val updatedStatuses = mutableMapOf<String, EquipmentStatus>()
     private var status: LoadStatus = LoadStatus.Loading
     private var requestJob: Job? = null
     private var reloadPending = false
     private var savedListPosition: Parcelable? = null
+    /** Busca já enviada à API; o texto digitado só vira esta depois do intervalo de digitação. */
+    private var appliedSearch: String = ""
+    /** Quantidades por situação, contadas pela API; `null` enquanto não há resposta. */
+    private var statusCounts: Map<OverallStatus, Int>? = null
+    private var searchJob: Job? = null
+    private var countsJob: Job? = null
     /** Situação escolhida no filtro; `null` é Todos. */
     private var statusFilter: OverallStatus? = null
     private lateinit var statusChips: List<Pair<Chip, OverallStatus?>>
@@ -75,6 +81,7 @@ class EquipmentActivity : PortalActivity() {
         portalDrawer = PortalDrawer(this, PortalDestination.EQUIPMENT)
         val retrofit = RetrofitProvider.retrofit(getString(R.string.api_base_url))
         equipmentService = EquipmentService(retrofit.create(EquipmentApiService::class.java))
+        statusService = EquipmentStatusService(retrofit)
         equipment = equipmentService.equipment()
         binding.equipmentList.layoutManager = LinearLayoutManager(this)
         header = EquipmentListHeaderBinding.inflate(layoutInflater, binding.equipmentList, false)
@@ -86,13 +93,21 @@ class EquipmentActivity : PortalActivity() {
                 if (newState != RecyclerView.SCROLL_STATE_IDLE) savedListPosition = null
             }
         })
-        savedListPosition = savedInstanceState?.getParcelable(STATE_LIST_POSITION)
+        savedListPosition = savedInstanceState?.let {
+            BundleCompat.getParcelable(it, STATE_LIST_POSITION, Parcelable::class.java)
+        }
         header.search.setText(savedInstanceState?.getString(STATE_SEARCH).orEmpty())
-        header.search.doAfterTextChanged {
-            savedListPosition = null
-            if (equipment.items.isNotEmpty()) {
-                render()
+        header.search.doAfterTextChanged { typed ->
+            val term = typed?.toString().orEmpty().trim()
+            searchJob?.cancel()
+            searchJob = lifecycleScope.launch {
+                delay(SEARCH_DELAY_MILLIS)
+                if (term == appliedSearch) return@launch
+                appliedSearch = term
+                savedListPosition = null
                 (binding.equipmentList.layoutManager as LinearLayoutManager).scrollToPositionWithOffset(0, 0)
+                loadEquipment(reload = true, narrowed = true)
+                loadStatusCounts()
             }
         }
         header.search.setOnEditorActionListener { view, action, _ ->
@@ -107,13 +122,17 @@ class EquipmentActivity : PortalActivity() {
         header.retry.setOnClickListener { loadEquipment() }
         loadEquipment()
 
+        loadStatusCounts()
         val sync = EquipmentStatusSync(
-            EquipmentStatusService(retrofit),
+            statusService,
             render = ::renderSync,
             updateEquipment = { id, status ->
                 if (updatedStatuses.put(id, status) != status) render()
             },
-            reloadEquipment = { loadEquipment(reload = true) },
+            reloadEquipment = {
+                loadEquipment(reload = true)
+                loadStatusCounts()
+            },
         )
         header.syncEquipment.setOnClickListener { lifecycleScope.launch { sync.start() } }
         lifecycleScope.launch {
@@ -130,14 +149,24 @@ class EquipmentActivity : PortalActivity() {
         super.onSaveInstanceState(outState)
     }
 
-    private fun loadEquipment(reload: Boolean = false) {
+    /**
+     * [narrowed] diz que a busca ou a situação mudaram, e aí a leitura em andamento responde a
+     * outra pergunta: ela é cancelada em vez de enfileirada, senão a lista segue enchendo com o
+     * recorte antigo enquanto o chip já mostra o novo.
+     */
+    private fun loadEquipment(reload: Boolean = false, narrowed: Boolean = false) {
         if (requestJob?.isActive == true) {
-            if (reload) reloadPending = true
-            return
+            if (narrowed) {
+                requestJob?.cancel()
+                reloadPending = false
+            } else {
+                if (reload) reloadPending = true
+                return
+            }
         }
 
-        val next = if (reload) equipmentService.equipment() else equipment
-        val silent = reload && equipment.items.isNotEmpty()
+        val next = if (reload) equipmentService.equipment(appliedSearch, statusFilter) else equipment
+        val silent = reload && !narrowed && equipment.items.isNotEmpty()
         val statusesBeforeReload = if (reload) updatedStatuses.toMap() else emptyMap()
         if (!silent) {
             equipment = next
@@ -197,7 +226,7 @@ class EquipmentActivity : PortalActivity() {
             if (chosen == statusFilter) return@setOnCheckedStateChangeListener
             statusFilter = chosen
             savedListPosition = null
-            render()
+            loadEquipment(reload = true, narrowed = true)
             (binding.equipmentList.layoutManager as LinearLayoutManager).scrollToPositionWithOffset(0, 0)
         }
     }
@@ -207,12 +236,8 @@ class EquipmentActivity : PortalActivity() {
         val loaded = equipment.items.map { item ->
             updatedStatuses[item.id]?.let { item.copy(status = it) } ?: item
         }
-        val searched = filterEquipment(loaded, header.search.text?.toString().orEmpty())
-        // Lista sem nenhuma situação vem de uma fonte que não a informa: não há o que filtrar.
-        val filterShown = loaded.any { it.overallStatus != null }
-        val visible = filterByStatus(searched, statusFilter.takeIf { filterShown })
-        renderStatusFilter(searched, filterShown)
-        equipmentAdapter.show(visible)
+        renderStatusFilter()
+        equipmentAdapter.show(loaded)
         footerAdapter.show(listFooter(equipment, status))
         restoreListPosition()
 
@@ -220,10 +245,10 @@ class EquipmentActivity : PortalActivity() {
         val failure = (status as? LoadStatus.Failed)?.takeIf { loaded.isEmpty() }
         val message = when {
             failure != null -> failure.message
-            status != LoadStatus.Complete || visible.isNotEmpty() -> null
-            loaded.isEmpty() -> R.string.equipment_empty
-            searched.isEmpty() -> R.string.equipment_no_matches
-            else -> R.string.equipment_no_status_matches
+            status != LoadStatus.Complete || loaded.isNotEmpty() -> null
+            appliedSearch.isNotEmpty() -> R.string.equipment_no_matches
+            statusFilter != null -> R.string.equipment_no_status_matches
+            else -> R.string.equipment_empty
         }
         header.loading.isVisible = status == LoadStatus.Loading && loaded.isEmpty()
         header.equipmentState.text = message?.let(::getString)
@@ -232,17 +257,38 @@ class EquipmentActivity : PortalActivity() {
     }
 
     /** As quantidades seguem a busca, como no portal web: cada uma diz o que o filtro vai mostrar. */
-    private fun renderStatusFilter(searched: List<Equipment>, shown: Boolean) {
-        header.statusFilterSection.isVisible = shown
-        if (!shown) return
-        val counts = countByStatus(searched)
+    /**
+     * As quantidades vêm contadas pela API, sobre a projeção já gravada, e não do que a lista
+     * baixou até agora: a listagem varre o AutoLAB página a página e contar por ela mostraria
+     * número parcial subindo na tela. "Todos" é a soma das situações, que cobrem o parque todo.
+     */
+    private fun renderStatusFilter() {
+        val counts = statusCounts
+        header.statusFilterSection.isVisible = counts != null
+        if (counts == null) return
         statusChips.forEach { (chip, status) ->
-            val count = if (status == null) searched.size else counts[status] ?: 0
+            val count = if (status == null) counts.values.sum() else counts[status] ?: 0
             chip.text = getString(R.string.equipment_status_filter_option, getString(status?.label ?: R.string.equipment_status_all), count)
             // Como no portal web, "Sem classificação" só aparece quando há equipamento nela.
             if (status == OverallStatus.UNCLASSIFIED) chip.isVisible = count > 0 || statusFilter == status
         }
-        header.statusFilterHint.isVisible = searched.any { it.overallStatus == null }
+        header.statusFilterHint.isVisible = (counts[OverallStatus.NO_REPORT] ?: 0) > 0
+    }
+
+    /** Pede as quantidades à API; situação indisponível esconde o filtro, como no portal web. */
+    private fun loadStatusCounts() {
+        countsJob?.cancel()
+        countsJob = lifecycleScope.launch {
+            val counted = try {
+                statusService.counts(appliedSearch)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                null
+            }
+            statusCounts = counted
+            render()
+        }
     }
 
     /** A posição salva pode estar numa página que ainda não chegou, então é tentada a cada uma. */
@@ -261,5 +307,6 @@ class EquipmentActivity : PortalActivity() {
         const val STATE_SEARCH = "equipment_search"
         const val STATE_LIST_POSITION = "equipment_list_position"
         const val STATE_STATUS_FILTER = "equipment_status_filter"
+        const val SEARCH_DELAY_MILLIS = 400L
     }
 }

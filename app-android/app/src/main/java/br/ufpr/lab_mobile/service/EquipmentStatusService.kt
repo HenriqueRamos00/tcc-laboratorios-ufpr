@@ -1,6 +1,7 @@
 package br.ufpr.lab_mobile.service
 
 import br.ufpr.lab_mobile.model.EquipmentStatus
+import br.ufpr.lab_mobile.model.OverallStatus
 import com.google.gson.Gson
 import com.google.gson.JsonParser
 import java.io.IOException
@@ -20,6 +21,7 @@ import retrofit2.Response
 import retrofit2.Retrofit
 import retrofit2.http.GET
 import retrofit2.http.POST
+import retrofit2.http.Query
 
 internal data class EquipmentSyncProgress(val running: Boolean, val done: Int, val total: Int)
 
@@ -40,6 +42,9 @@ internal interface EquipmentStatusApiService {
 
     @POST("api/equipments/status/sync")
     suspend fun start(): Response<EquipmentSyncProgress>
+
+    @GET("api/equipments/status/counts")
+    suspend fun counts(@Query("search") search: String?): Response<Map<String, Int>>
 }
 
 internal class EquipmentStatusService(retrofit: Retrofit) {
@@ -52,6 +57,17 @@ internal class EquipmentStatusService(retrofit: Retrofit) {
     suspend fun progress(): EquipmentSyncProgress = syncProgress(api.progress())
 
     suspend fun start(): EquipmentSyncProgress = syncProgress(api.start())
+
+    /**
+     * As quantidades por situação, contadas pela API sobre a projeção já gravada. A busca vai
+     * junto para a contagem seguir o mesmo recorte da listagem.
+     */
+    suspend fun counts(search: String?): Map<OverallStatus, Int> {
+        val response = api.counts(search?.ifBlank { null })
+        if (response.code() == 404 || response.code() == 502) throw EquipmentStatusUnavailable()
+        val body = successBody(response) ?: throw IOException("Empty equipment status counts response")
+        return body.mapNotNull { (code, count) -> OverallStatus.of(code)?.let { it to count } }.toMap()
+    }
 
     fun events(): Flow<EquipmentStatusEvent> = flow {
         var retryDelay = RECONNECT_DELAY_MS

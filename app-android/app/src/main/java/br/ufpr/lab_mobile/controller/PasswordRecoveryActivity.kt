@@ -36,6 +36,7 @@ class PasswordRecoveryActivity : AppCompatActivity() {
         enableEdgeToEdge()
         binding = ActivityPasswordRecoveryBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        paintSystemBars()
 
         ViewCompat.setOnApplyWindowInsetsListener(binding.root) { view, insets ->
             val padding = insets.getInsets(

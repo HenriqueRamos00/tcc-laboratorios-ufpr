@@ -3,6 +3,7 @@ package br.ufpr.lab_mobile.service
 import br.ufpr.lab_mobile.model.Equipment
 import br.ufpr.lab_mobile.model.EquipmentDetail
 import br.ufpr.lab_mobile.model.EquipmentReport
+import br.ufpr.lab_mobile.model.OverallStatus
 import java.io.File
 import okhttp3.ResponseBody
 import retrofit2.Response
@@ -16,6 +17,8 @@ interface EquipmentApiService {
     suspend fun getEquipment(
         @Query("page") page: Int,
         @Query("pageSize") pageSize: Int,
+        @Query("search") search: String?,
+        @Query("status") status: String?,
     ): Response<List<Equipment>>
 
     @GET("api/equipments/{id}")
@@ -43,12 +46,17 @@ interface EquipmentApiService {
  * API como vieram; o de um relatório do histórico só vale nas rotas do próprio equipamento.
  */
 class EquipmentService(private val api: EquipmentApiService) {
-    /** Os equipamentos do cliente, página a página, para a busca local da lista. */
-    fun equipment(): PagedList<Equipment> = PagedList(EQUIPMENT_PAGE_SIZE) { page ->
-        val response = api.getEquipment(page, EQUIPMENT_PAGE_SIZE)
-        val equipment = successBody(response) ?: throw IllegalStateException("Empty equipment response")
-        PageResult(equipment, totalCount(response))
-    }
+    /**
+     * Os equipamentos do cliente, página a página. A busca e o filtro de situação vão para a
+     * API, e não são aplicados em memória: a lista nasce da varredura do AutoLAB, então filtrar
+     * depois de baixar mostraria número diferente do que a própria API conta.
+     */
+    fun equipment(search: String? = null, status: OverallStatus? = null): PagedList<Equipment> =
+        PagedList(EQUIPMENT_PAGE_SIZE) { page ->
+            val response = api.getEquipment(page, EQUIPMENT_PAGE_SIZE, search?.ifBlank { null }, status?.code)
+            val equipment = successBody(response) ?: throw IllegalStateException("Empty equipment response")
+            PageResult(equipment, totalCount(response))
+        }
 
     suspend fun getDetail(id: String): EquipmentDetail {
         require(id.isNotBlank()) { "Equipment ID must not be blank" }

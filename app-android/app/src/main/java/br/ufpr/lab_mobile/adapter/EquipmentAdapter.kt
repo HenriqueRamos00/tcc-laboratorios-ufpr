@@ -5,6 +5,7 @@ import android.view.LayoutInflater
 import android.view.ViewGroup
 import android.widget.TextView
 import androidx.annotation.ColorRes
+import androidx.annotation.StringRes
 import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
 import androidx.recyclerview.widget.DiffUtil
@@ -65,6 +66,7 @@ class EquipmentAdapter(private val onViewEquipment: (Equipment) -> Unit) :
     }
 }
 
+@get:StringRes
 internal val OverallStatus.label: Int
     get() = when (this) {
         OverallStatus.NON_COMPLIANT -> R.string.health_classification_non_compliant

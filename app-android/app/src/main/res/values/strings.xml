@@ -137,7 +137,7 @@
     <string name="equipment_status_all">Todos</string>
     <string name="equipment_status_filter_label">Filtrar pela situação</string>
     <string name="equipment_status_filter_option">%1$s (%2$d)</string>
-    <string name="equipment_status_filter_hint">As quantidades contam só os equipamentos com a situação já carregada. Em Todos está a lista completa.</string>
+    <string name="equipment_status_filter_hint">As quantidades por situação contam só os equipamentos com laudos já lidos.</string>
     <string name="equipment_loading_error">Não foi possível carregar os equipamentos. Verifique sua conexão e tente novamente.</string>
     <!-- Detalhe de um equipamento: espelha a página "Detalhes do Equipamento" do portal web. -->
     <string name="equipment_details_title">Detalhes do Equipamento</string>
