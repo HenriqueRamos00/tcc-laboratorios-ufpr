@@ -39,9 +39,9 @@ export const COMBUSTIBLE_GASES: readonly CombustibleGas[] = [
 ];
 
 export const IEEE_THRESHOLDS_NOT_ASSESSED =
-  'Os limiares de atenção e alarme da IEEE C57.104 dependem do tipo e da idade do ' +
-  'transformador, cadastro que o AutoLAB não tem, e não estão no projeto: a evolução sai ' +
-  'medida e as faixas não são desenhadas.';
+  'Os níveis de atenção e alarme da IEEE C57.104 dependem do tipo e da idade do ' +
+  'transformador, e o portal ainda não tem essa informação: o gráfico mostra a evolução ' +
+  'medida, sem as faixas.';
 
 /** Qual gás combustível ficou sem ensaio, para a tela dizer por que não somou. */
 export function combustibleGasWithoutTest(gases: CombustibleGases): string | null {

@@ -50,6 +50,29 @@ public sealed class SqlServerReportProjectionStore : IReportProjectionStore
         ]);
     }
 
+    public Task EnrollInDailyLoadAsync(IReadOnlyCollection<string> cnpjs, CancellationToken cancellationToken)
+    {
+        return GuardAsync(async () =>
+        {
+            List<string> companies = [.. cnpjs.Distinct(StringComparer.Ordinal)];
+
+            HashSet<string> alreadyEnrolled = [.. await _database.LoadScopes
+                .AsNoTracking()
+                .Where(row => companies.Contains(row.Cnpj))
+                .Select(row => row.Cnpj)
+                .ToListAsync(cancellationToken)];
+
+            List<string> newcomers = [.. companies.Where(cnpj => !alreadyEnrolled.Contains(cnpj))];
+
+            if (newcomers.Count == 0) return false;
+
+            _database.LoadScopes.AddRange(newcomers.Select(cnpj => new LoadScopeRow { Cnpj = cnpj, Active = true }));
+
+            await SaveAsync(cancellationToken);
+            return true;
+        });
+    }
+
     public Task SaveProgressAsync(
         string cnpj,
         DateTime processedUntilIssueDate,

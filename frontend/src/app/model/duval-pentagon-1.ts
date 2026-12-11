@@ -65,8 +65,8 @@ export const PENTAGON_AXES: readonly PentagonAxis[] = [
 ];
 
 export const PENTAGON_ZONE_NOT_ASSESSED =
-  'A tabela de fronteiras das zonas do pentágono de Duval não está transcrita no projeto, ' +
-  'então o ponto é medido e a zona não é atribuída.';
+  'O portal ainda não classifica as zonas do pentágono: a leitura aparece no lugar medido, ' +
+  'sem indicar o tipo de falha.';
 
 // Área duplicada abaixo deste valor é polígono degenerado, não figura fina: com
 // percentuais em escala de 0 a 100, qualquer pentágono com área de verdade

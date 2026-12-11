@@ -113,7 +113,7 @@ describe('Aba de métodos de diagnóstico, com o gás medido da amostra real', (
     fixture.detectChanges();
 
     expect(pentagono?.querySelector('p')?.textContent?.trim())
-      .toBe('T2: Falha térmica entre 300 °C e 700 °C');
+      .toBe('T2: Superaquecimento entre 300 °C e 700 °C');
     expect(setor?.getAttribute('fill-opacity')).not.toBe('0');
   });
 

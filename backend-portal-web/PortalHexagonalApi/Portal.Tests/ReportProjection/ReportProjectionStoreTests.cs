@@ -251,6 +251,26 @@ public sealed class ReportProjectionStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task EnrollingInTheDailyLoadAddsOnlyNewcomersAndKeepsAnInactiveCompanyOut()
+    {
+        _store.Activate(TestCompanies.DistributorCnpj, active: false);
+        await _store.Store().SaveRunAsync(TestCompanies.DistributorCnpj, Now, CancellationToken.None);
+
+        await _store.Store().EnrollInDailyLoadAsync(
+            [TestCompanies.EnergyCnpj, TestCompanies.DistributorCnpj, TestCompanies.EnergyCnpj],
+            CancellationToken.None);
+        await _store.Store().EnrollInDailyLoadAsync([TestCompanies.EnergyCnpj], CancellationToken.None);
+
+        LoadScope enrolled = Assert.Single(await _store.Store().GetActiveScopesAsync(CancellationToken.None));
+        LoadScopeRow inactive = _store.ScopeOf(TestCompanies.DistributorCnpj);
+
+        Assert.Equal(TestCompanies.EnergyCnpj, enrolled.Cnpj);
+        Assert.Null(enrolled.LastRunAt);
+        Assert.False(inactive.Active);
+        Assert.Equal(Now, inactive.LastRunAt);
+    }
+
+    [Fact]
     public void TheStatusTableHasTheIndexTheFilteredListUses()
     {
         using PortalStoreDbContext database = _store.Context();

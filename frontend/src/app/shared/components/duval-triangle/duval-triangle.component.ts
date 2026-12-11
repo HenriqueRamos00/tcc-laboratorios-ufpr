@@ -58,15 +58,15 @@ const CLASSES_DA_ZONA: Record<string, ClassesDaZona> = {
 
 const ROTULO_DA_ZONA: Record<string, string> = {
   PD: 'Descargas parciais',
-  D1: 'Descarga de baixa energia',
-  D2: 'Descarga de alta energia',
-  T1: 'Térmica abaixo de 300 °C',
-  T2: 'Térmica entre 300 e 700 °C',
-  T3: 'Térmica acima de 700 °C',
-  DT: 'Mista térmica/elétrica',
-  S: 'Gaseificação espúria do óleo',
-  C: 'Carbonização do papel',
-  O: 'Sobreaquecimento do óleo',
+  D1: 'Faíscas de baixa energia',
+  D2: 'Arco elétrico de alta energia',
+  T1: 'Superaquecimento abaixo de 300 °C',
+  T2: 'Superaquecimento entre 300 e 700 °C',
+  T3: 'Superaquecimento acima de 700 °C',
+  DT: 'Superaquecimento e falha elétrica juntos',
+  S: 'Gás formado pelo próprio óleo',
+  C: 'Papel isolante queimando',
+  O: 'Superaquecimento do óleo',
   ND: 'Não determinado',
 };
 

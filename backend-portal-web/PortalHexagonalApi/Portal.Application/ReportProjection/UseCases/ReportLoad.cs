@@ -104,6 +104,8 @@ public sealed class ReportLoad : IReportLoad
 
         if (scope.IsEmpty || wanted.Length == 0 || string.IsNullOrWhiteSpace(userKey)) return [];
 
+        await EnrollInDailyLoadAsync(scope, cancellationToken);
+
         HashSet<string> known = await KnownKeysAsync(scope, wanted, cancellationToken);
 
         string[] missing = [.. wanted.Where(key => !known.Contains(key))];
@@ -119,6 +121,8 @@ public sealed class ReportLoad : IReportLoad
         ArgumentNullException.ThrowIfNull(scope);
 
         if (scope.IsEmpty || string.IsNullOrWhiteSpace(userKey)) return RefreshProgress.Idle;
+
+        await EnrollInDailyLoadAsync(scope, cancellationToken);
 
         IReadOnlyList<string> equipmentKeys = await _labTests.GetEquipmentKeysAsync(
             CompanyScope.OfCnpjs(scope.Cnpjs.Take(_options.MaxCompaniesPerRefresh)),
@@ -168,6 +172,17 @@ public sealed class ReportLoad : IReportLoad
         if (wanted.Count > 0 && accepted.Count == 0) throw new EquipmentRefreshQueueFullException();
 
         return accepted;
+    }
+
+    private async Task EnrollInDailyLoadAsync(CompanyScope scope, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await _store.EnrollInDailyLoadAsync(scope.Cnpjs, cancellationToken);
+        }
+        catch (ReportProjectionUnavailableException)
+        {
+        }
     }
 
     private async Task<HashSet<string>> KnownKeysAsync(

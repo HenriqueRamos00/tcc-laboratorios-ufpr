@@ -61,7 +61,7 @@
       @if (shows('iec-60599')) {
         <app-gas-ratio-table
           title="MÉTODO IEC 60599"
-          legend="Razões características medidas na coleta mais recente, e o motivo quando a razão não foi calculada."
+          legend="Razões entre gases medidas na coleta mais recente, e o motivo quando uma razão não foi calculada."
           [rows]="iecRatios()"
           [faultCode]="block.iec60599.faultCode"
           [faultCodeNotAssessed]="block.iec60599.faultCodeNotAssessed"
@@ -77,7 +77,7 @@
       @if (shows('rogers')) {
         <app-gas-ratio-table
           title="MÉTODO DE ROGERS"
-          legend="Razões de Rogers medidas na coleta mais recente, e o motivo quando a razão não foi calculada."
+          legend="Razões de Rogers medidas na coleta mais recente, e o motivo quando uma razão não foi calculada."
           [rows]="rogersRatios()"
           [faultCode]="block.rogers.faultCode"
           [faultCodeNotAssessed]="block.rogers.faultCodeNotAssessed"

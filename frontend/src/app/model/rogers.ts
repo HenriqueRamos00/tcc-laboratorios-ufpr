@@ -44,5 +44,5 @@ export const ROGERS_RATIOS: readonly GasRatioDefinition[] = [
 ];
 
 export const ROGERS_FAULT_CODE_NOT_ASSESSED =
-  'A tabela que traduz as faixas das razões de Rogers em código de falha não está ' +
-  'transcrita no projeto: as razões saem medidas, o código de falha não é atribuído.';
+  'O portal ainda não converte as razões de Rogers em tipo de falha: as razões aparecem ' +
+  'medidas, sem indicar o código de falha.';
