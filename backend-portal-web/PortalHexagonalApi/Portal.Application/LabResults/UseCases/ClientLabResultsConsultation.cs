@@ -147,8 +147,8 @@ public sealed partial class ClientLabResultsConsultation(
             reportSources, mapped, selectedMapped, ReportAnalysisType.PhysicalChemical);
         ClientAnalysis? gasReport = FindReportSource(
             reportSources, mapped, selectedMapped, ReportAnalysisType.Chromatography);
-        IReadOnlyList<ReportConclusion> physicalChemicalReports = ConclusionsOf(physicalChemicalReport);
-        IReadOnlyList<ReportConclusion> gasReports = ConclusionsOf(gasReport);
+        ReportConclusion? physicalChemicalCurrent = CurrentConclusionOf(physicalChemicalReport);
+        ReportConclusion? gasCurrent = CurrentConclusionOf(gasReport);
 
         return new SampleHealthIndicators(
             equipment.SerialNumber,
@@ -162,14 +162,16 @@ public sealed partial class ClientLabResultsConsultation(
             Tag = equipment.Tag,
             NominalVoltage = VoltageText(equipment.PrimaryVoltageKv),
             Oil = InsulatingOil.Recognize(equipment.OilType),
-            PhysicalChemicalReports = physicalChemicalReports,
-            GasReports = gasReports,
-            // O laudo exibido de cada bloco e o da analise escolhida, ou o mais recente do tipo.
-            // A classificacao tecnica dele e a conformidade do medidor, como o laudo lido do PDF.
-            PhysicalChemicalResult = physicalChemicalReports.FirstOrDefault()?.ResultLabel,
-            PhysicalChemicalConformity = physicalChemicalReports.FirstOrDefault()?.Conformity,
-            GasResult = gasReports.FirstOrDefault()?.ResultLabel,
-            GasConformity = gasReports.FirstOrDefault()?.Conformity
+            // Cada bloco lista os laudos de todas as analises do tipo, do mais recente para o
+            // mais antigo, como no modo que le os laudos em PDF.
+            PhysicalChemicalReports = ConclusionsOf(reportSources, mapped, ReportAnalysisType.PhysicalChemical),
+            GasReports = ConclusionsOf(reportSources, mapped, ReportAnalysisType.Chromatography),
+            // O medidor usa o laudo da analise escolhida, ou o mais recente do tipo; a
+            // classificacao tecnica dele e a conformidade, como o laudo lido do PDF.
+            PhysicalChemicalResult = physicalChemicalCurrent?.ResultLabel,
+            PhysicalChemicalConformity = physicalChemicalCurrent?.Conformity,
+            GasResult = gasCurrent?.ResultLabel,
+            GasConformity = gasCurrent?.Conformity
         };
     }
 
@@ -216,16 +218,9 @@ public sealed partial class ClientLabResultsConsultation(
         SampleAnalysis? selected,
         ReportAnalysisType type)
     {
-        bool HasType(SampleAnalysis analysis) => type switch
-        {
-            ReportAnalysisType.PhysicalChemical => analysis.HasPhysicalChemicalProperty,
-            ReportAnalysisType.Chromatography => analysis.HasDissolvedGas,
-            _ => false
-        };
-
-        SampleAnalysis? chosen = selected is not null && HasType(selected)
+        SampleAnalysis? chosen = selected is not null && HasType(selected, type)
             ? selected
-            : mapped.FirstOrDefault(HasType);
+            : mapped.FirstOrDefault(analysis => HasType(analysis, type));
 
         return chosen is null
             ? null
@@ -233,22 +228,43 @@ public sealed partial class ClientLabResultsConsultation(
                 source.ReportId, chosen.ReportId, StringComparison.Ordinal));
     }
 
-    private static IReadOnlyList<ReportConclusion> ConclusionsOf(ClientAnalysis? analysis)
+    private static bool HasType(SampleAnalysis analysis, ReportAnalysisType type) => type switch
     {
-        if (analysis is null) return [];
+        ReportAnalysisType.PhysicalChemical => analysis.HasPhysicalChemicalProperty,
+        ReportAnalysisType.Chromatography => analysis.HasDissolvedGas,
+        _ => false
+    };
 
+    /// <summary>
+    /// Os laudos de todas as analises do tipo, do mais recente para o mais antigo, com o mesmo
+    /// teto de laudos do modo que le os PDFs. As duas listas vem na mesma ordem: a analise de
+    /// indice i em <paramref name="sources"/> e a de indice i em <paramref name="mapped"/>.
+    /// </summary>
+    private static IReadOnlyList<ReportConclusion> ConclusionsOf(
+        IReadOnlyList<ClientAnalysis> sources,
+        IReadOnlyList<SampleAnalysis> mapped,
+        ReportAnalysisType type) =>
+        [.. sources
+            .Where((_, index) => HasType(mapped[index], type))
+            .DistinctBy(source => source.ReportId, StringComparer.Ordinal)
+            .OrderByDescending(source => source.PublishedAt)
+            .Take(LabResultsConsultation.MaxReportsRead)
+            .Select(ConclusionOf)];
+
+    private static ReportConclusion? CurrentConclusionOf(ClientAnalysis? analysis) =>
+        analysis is null ? null : ConclusionOf(analysis);
+
+    private static ReportConclusion ConclusionOf(ClientAnalysis analysis)
+    {
         Conformity? conformity = ConformityText.Parse(analysis.TechnicalClassification?.Trim().ToLowerInvariant());
 
-        return
-        [
-            new ReportConclusion(
-                analysis.ReportCode,
-                TimeZoneInfo.ConvertTime(analysis.PublishedAt, PortalTimeZone).DateTime,
-                ClassificationLabel(conformity, analysis.TechnicalClassification),
-                conformity,
-                string.IsNullOrWhiteSpace(analysis.TestType) ? null : analysis.TestType.Trim(),
-                ParagraphsOf(analysis.Conclusion))
-        ];
+        return new ReportConclusion(
+            analysis.ReportCode,
+            TimeZoneInfo.ConvertTime(analysis.PublishedAt, PortalTimeZone).DateTime,
+            ClassificationLabel(conformity, analysis.TechnicalClassification),
+            conformity,
+            string.IsNullOrWhiteSpace(analysis.TestType) ? null : analysis.TestType.Trim(),
+            ParagraphsOf(analysis.Conclusion));
     }
 
     /// <summary>

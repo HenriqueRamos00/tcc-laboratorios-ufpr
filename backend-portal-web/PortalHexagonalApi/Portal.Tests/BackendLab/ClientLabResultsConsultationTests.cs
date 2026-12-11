@@ -135,7 +135,32 @@ public sealed class ClientLabResultsConsultationTests
 
         Assert.Equal(Conformity.Normal, overview!.GasConformity);
         Assert.Equal(Conformity.NonConforming, chosen!.GasConformity);
-        Assert.Equal("report-old", Assert.Single(chosen.GasReports).Identification);
+        // A escolha muda o medidor, mas a lista de laudos continua com o histórico inteiro.
+        Assert.Equal(["report-new", "report-old"], chosen.GasReports.Select(report => report.Identification));
+    }
+
+    [Fact]
+    public async Task CadaBlocoListaTodosOsLaudosDoTipoDoMaisRecenteParaOMaisAntigo()
+    {
+        ClientAnalysis gasOld = Analysis("gas-old", "test-1", "eq-87", "P-1",
+            DateTimeOffset.Parse("2025-09-22T13:00:00Z"), [Gas("h2", "h2", 1m)]);
+        ClientAnalysis oilOld = Analysis("oil-old", "test-2", "eq-87", "P-1",
+            DateTimeOffset.Parse("2025-09-23T18:00:00Z"), [Property("water-content", "agua", 18m)]);
+        ClientAnalysis gasMiddle = Analysis("gas-middle", "test-3", "eq-87", "P-2",
+            DateTimeOffset.Parse("2026-03-23T13:00:00Z"), [Gas("h2", "h2", 2m)]);
+        ClientAnalysis gasNew = Analysis("gas-new", "test-4", "eq-87", "P-3",
+            DateTimeOffset.Parse("2026-09-21T13:00:00Z"), [Gas("h2", "h2", 3m)]);
+        ClientAnalysis oilNew = Analysis("oil-new", "test-5", "eq-87", "P-3",
+            DateTimeOffset.Parse("2026-09-22T18:00:00Z"), [Property("water-content", "agua", 34m)],
+            classification: "alerta");
+        ClientLabResultsConsultation consultation = Consultation([oilNew, gasNew, gasMiddle, oilOld, gasOld]);
+
+        SampleHealthIndicators? indicators = await consultation.GetHealthIndicatorsAsync(
+            "eq-87", null, CancellationToken.None);
+
+        Assert.Equal(["gas-new", "gas-middle", "gas-old"], indicators!.GasReports.Select(report => report.Identification));
+        Assert.Equal(["oil-new", "oil-old"], indicators.PhysicalChemicalReports.Select(report => report.Identification));
+        Assert.Equal(Conformity.Warning, indicators.PhysicalChemicalConformity);
     }
 
     [Fact]
@@ -213,6 +238,9 @@ public sealed class ClientLabResultsConsultationTests
 
     private static ClientMeasurement Gas(string code, string indicatorCode, decimal value) => new(
         code, code, "ppm", null, null, new ClientMeasurementResult.Quantity(value), indicatorCode);
+
+    private static ClientMeasurement Property(string code, string indicatorCode, decimal value) => new(
+        code, code, "ppm", "ABNT NBR 10710", "máx. 40", new ClientMeasurementResult.Quantity(value), indicatorCode);
 
     private sealed class FakeRepository(
         IReadOnlyList<ClientAnalysis> analyses,
