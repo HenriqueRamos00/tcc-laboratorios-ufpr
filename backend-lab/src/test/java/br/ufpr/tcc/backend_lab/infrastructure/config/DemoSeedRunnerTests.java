@@ -41,11 +41,11 @@ class DemoSeedRunnerTests {
         assertEquals(6, contar("empresas"));
         assertEquals(13, contar("usuarios"));
         assertEquals(7, contar("clientes"));
-        assertEquals(42, contar("orcamentos"));
-        assertEquals(60, contar("itens_orcamento"));
+        assertEquals(49, contar("orcamentos"));
+        assertEquals(73, contar("itens_orcamento"));
         assertEquals(10, contar("cliente_empresas"));
-        assertEquals(14, contar("documentos_orcamentos"));
-        assertEquals(7, contar("demo_seed_runs"));
+        assertEquals(21, contar("documentos_orcamentos"));
+        assertEquals(8, contar("demo_seed_runs"));
         assertEquals(0, jdbc.queryForObject(
                 "SELECT COUNT(*) FROM orcamentos WHERE protocol IS NULL AND ("
                         + "code LIKE 'DEMO-SEED-2026-%' OR code LIKE 'DEMO-PIPE-2026-%' "
@@ -56,18 +56,18 @@ class DemoSeedRunnerTests {
                         + "code LIKE 'DEMO-SEED-2026-%' OR code LIKE 'DEMO-PIPE-2026-%' "
                         + "OR code = 'DEMO-LACTEC-001' GROUP BY protocol HAVING COUNT(*) > 1) duplicados",
                 Integer.class));
-        assertEquals(5, contar("relatorios_tecnicos"));
-        assertEquals(2, jdbc.queryForObject(
+        assertEquals(30, contar("relatorios_tecnicos"));
+        assertEquals(27, jdbc.queryForObject(
                 "SELECT COUNT(*) FROM relatorios_tecnicos WHERE published = TRUE "
                         + "AND validation_status = 'VALIDATED' AND validated_by_id IS NOT NULL",
                 Integer.class));
         assertEquals(0, jdbc.queryForObject(
                 "SELECT COUNT(*) FROM relatorios_tecnicos r "
                         + "WHERE r.published = TRUE AND (r.validated_snapshot IS NULL "
-                        + "OR r.validated_snapshot NOT LIKE '%L-DEMO-2026-%')",
+                        + "OR r.validated_snapshot NOT LIKE '%L-DEMO-20%')",
                 Integer.class));
-        assertEquals(2, contar("documentos_relatorios"));
-        assertEquals(2, jdbc.queryForObject(
+        assertEquals(27, contar("documentos_relatorios"));
+        assertEquals(27, jdbc.queryForObject(
                 "SELECT COUNT(*) FROM documentos_relatorios WHERE pdf_valido = TRUE",
                 Integer.class));
         assertEquals(2, jdbc.queryForObject(
@@ -87,10 +87,59 @@ class DemoSeedRunnerTests {
                 (resultSet, rowNum) -> resultSet.getBytes("content"));
         assertTrue(documentosRelatorios.stream().allMatch(pdf ->
                 new String(pdf, 0, 5, StandardCharsets.US_ASCII).equals("%PDF-")));
-        assertEquals(21, contar("amostras"));
-        assertEquals(2, contar("instrumentos_laboratoriais"));
-        assertEquals(23, contar("execucoes_ensaios"));
-        assertEquals(18, contar("medicoes_ensaios"));
+        assertEquals(
+                List.of("DEMO-RT-UMB-01:4", "DEMO-TR-AUX-02:4", "DEMO-TR-CIC-01:6",
+                        "DEMO-TR-ELV-01:5", "DEMO-TR-PIN-02:6"),
+                jdbc.query(
+                        "SELECT eq.tag, COUNT(r.id) AS total FROM equipamentos eq "
+                                + "JOIN relatorios_tecnicos r ON r.validated_equipment_id = eq.id "
+                                + "AND r.published = TRUE AND r.validation_status = 'VALIDATED' "
+                                + "WHERE eq.tag LIKE 'DEMO-%' AND eq.tag <> 'DEMO-TR-HU25-01' "
+                                + "GROUP BY eq.tag ORDER BY eq.tag",
+                        (resultSet, rowNum) -> resultSet.getString("tag") + ":" + resultSet.getInt("total")));
+        // Os laudos do histórico ficam com a data da campanha, e não com a data da carga.
+        assertEquals(0, jdbc.queryForObject(
+                "SELECT COUNT(*) FROM relatorios_tecnicos r "
+                        + "JOIN execucoes_ensaios e ON e.id = r.execucao_id "
+                        + "JOIN amostras a ON a.id = e.amostra_id "
+                        + "WHERE a.codigo LIKE 'A-MON-%' AND (r.published_at IS NULL "
+                        + "OR r.published_at <> e.published_at OR r.validated_at >= r.published_at)",
+                Integer.class));
+        assertEquals(25, jdbc.queryForObject(
+                "SELECT COUNT(DISTINCT r.published_at) FROM relatorios_tecnicos r "
+                        + "JOIN execucoes_ensaios e ON e.id = r.execucao_id "
+                        + "JOIN amostras a ON a.id = e.amostra_id WHERE a.codigo LIKE 'A-MON-%'",
+                Integer.class));
+        // Os totalizadores publicados fecham com a soma dos gases, como o portal confere.
+        assertEquals(0, jdbc.queryForObject(
+                "SELECT COUNT(*) FROM medicoes_ensaios t "
+                        + "JOIN execucoes_ensaios e ON e.id = t.execucao_id "
+                        + "JOIN amostras a ON a.id = e.amostra_id "
+                        + "WHERE a.codigo LIKE 'A-MON-%' AND t.codigo IN ('combustible-gases', 'total-gases') "
+                        + "AND t.quantidade <> (SELECT COALESCE(SUM(g.quantidade), 0) FROM medicoes_ensaios g "
+                        + "WHERE g.execucao_id = t.execucao_id AND g.tipo_resultado = 'quantity' "
+                        + "AND (g.codigo IN ('h2', 'ch4', 'co', 'c2h4', 'c2h6', 'c2h2') "
+                        + "OR (t.codigo = 'total-gases' AND g.codigo IN ('o2', 'n2', 'co2'))))",
+                Integer.class));
+        assertEquals(0, jdbc.queryForObject(
+                "SELECT COUNT(*) FROM execucoes_ensaios e JOIN amostras a ON a.id = e.amostra_id "
+                        + "WHERE a.codigo LIKE 'A-MON-%' AND e.codigo NOT LIKE 'E-%/20%'",
+                Integer.class));
+        // Os físico-químicos têm três instrumentos; o snapshot validado não pode repetir medições,
+        // senão o portal recusa a análise ao montar os indicadores.
+        assertEquals(11, jdbc.queryForObject(
+                "SELECT COUNT(*) FROM relatorios_tecnicos r "
+                        + "JOIN execucoes_ensaios e ON e.id = r.execucao_id "
+                        + "JOIN amostras a ON a.id = e.amostra_id "
+                        + "WHERE a.codigo LIKE 'A-MON-%' AND e.tipo_analise = 'physical-chemical' "
+                        + "AND (SELECT COUNT(*) FROM execucoes_instrumentos x WHERE x.execucao_id = e.id) = 3 "
+                        + "AND LENGTH(r.validated_snapshot) - LENGTH(REPLACE(r.validated_snapshot, "
+                        + "'\"dielectric-strength\"', '')) = LENGTH('\"dielectric-strength\"')",
+                Integer.class));
+        assertEquals(35, contar("amostras"));
+        assertEquals(5, contar("instrumentos_laboratoriais"));
+        assertEquals(48, contar("execucoes_ensaios"));
+        assertEquals(238, contar("medicoes_ensaios"));
         assertEquals(
                 0,
                 jdbc.queryForObject(
@@ -118,9 +167,18 @@ class DemoSeedRunnerTests {
                                 + "WHERE e.orcamento_id = o.id)",
                         Integer.class));
         assertEquals(
-                16,
+                15,
                 jdbc.queryForObject(
                         "SELECT COUNT(DISTINCT stage) FROM orcamentos WHERE code LIKE 'DEMO-PIPE-2026-%'",
+                        Integer.class));
+        // Toda execução marcada como publicada tem um relatório técnico publicado de verdade.
+        assertEquals(
+                0,
+                jdbc.queryForObject(
+                        "SELECT COUNT(*) FROM execucoes_ensaios e "
+                                + "WHERE e.status = 'report-published' AND NOT EXISTS ("
+                                + "SELECT 1 FROM relatorios_tecnicos r "
+                                + "WHERE r.execucao_id = e.id AND r.published = TRUE)",
                         Integer.class));
         assertEquals(
                 0,
@@ -287,8 +345,8 @@ class DemoSeedRunnerTests {
                                 + "WHERE orcamento_id = (SELECT id FROM orcamentos WHERE code = ?)",
                         byte[].class,
                         CODIGO_ORCAMENTO_LACTEC));
-        assertEquals(42, contar("orcamentos"));
-        assertEquals(60, contar("itens_orcamento"));
+        assertEquals(49, contar("orcamentos"));
+        assertEquals(73, contar("itens_orcamento"));
 
         long quoteId =
                 jdbc.queryForObject(
@@ -317,8 +375,8 @@ class DemoSeedRunnerTests {
 
         runner.run(new DefaultApplicationArguments(new String[0]));
 
-        assertEquals(41, contar("orcamentos"));
-        assertEquals(58, contar("itens_orcamento"));
+        assertEquals(48, contar("orcamentos"));
+        assertEquals(71, contar("itens_orcamento"));
         assertEquals(9, contar("cliente_empresas"));
         assertEquals(
                 0,
@@ -349,10 +407,10 @@ class DemoSeedRunnerTests {
                         "SELECT COUNT(*) FROM orcamentos WHERE code = ?",
                         Integer.class,
                         CODIGO_ORCAMENTO_REMOVIDO));
-        assertEquals(41, contar("orcamentos"));
-        assertEquals(58, contar("itens_orcamento"));
+        assertEquals(48, contar("orcamentos"));
+        assertEquals(71, contar("itens_orcamento"));
         assertEquals(9, contar("cliente_empresas"));
-        assertEquals(6, contar("demo_seed_runs"));
+        assertEquals(7, contar("demo_seed_runs"));
         assertEquals(
                 0,
                 jdbc.queryForObject(
@@ -371,11 +429,11 @@ class DemoSeedRunnerTests {
                 "DELETE FROM demo_seed_runs WHERE seed_key = 'development-technical-executions-v1'");
         runner.run(new DefaultApplicationArguments(new String[0]));
 
-        assertEquals(42, contar("orcamentos"));
-        assertEquals(60, contar("itens_orcamento"));
+        assertEquals(49, contar("orcamentos"));
+        assertEquals(73, contar("itens_orcamento"));
         assertEquals(9, contar("cliente_empresas"));
-        assertEquals(7, contar("demo_seed_runs"));
-        assertEquals(23, contar("execucoes_ensaios"));
+        assertEquals(8, contar("demo_seed_runs"));
+        assertEquals(48, contar("execucoes_ensaios"));
         assertEquals(
                 "LAUDO-DEMO-MANTIDO",
                 jdbc.queryForObject(

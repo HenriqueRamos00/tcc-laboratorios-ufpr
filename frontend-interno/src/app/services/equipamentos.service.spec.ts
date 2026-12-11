@@ -21,9 +21,11 @@ describe('Serviço de equipamentos', () => {
     oilVolumeLiters: '1200',
     companyId: '3',
     type: 'TRANSFORMADOR',
-    riskLevel: 'ATENCAO',
   };
-  const equipamento: Equipamento = { ...request, id: 12, owner: 'Copel' };
+  const equipamento: Equipamento = {
+    ...request, id: 12, owner: 'Copel',
+    status: { overall: 'sem-laudo', chromatography: null, physicalChemical: null, lastPublishedAt: null },
+  };
 
   beforeEach(() => {
     TestBed.configureTestingModule({
@@ -50,17 +52,17 @@ describe('Serviço de equipamentos', () => {
     req.flush([]);
   });
 
-  it('normaliza a busca e combina tipo e risco', () => {
-    service.list('  TR-B05  ', 'TRANSFORMADOR', 'ATENCAO').subscribe();
+  it('normaliza a busca e combina tipo e situação', () => {
+    service.list('  TR-B05  ', 'TRANSFORMADOR', 'alerta').subscribe();
     const req = http.expectOne((r) => r.url === '/api/equipments' &&
-      r.params.get('search') === 'TR-B05' && r.params.get('type') === 'TRANSFORMADOR' && r.params.get('risk') === 'ATENCAO');
+      r.params.get('search') === 'TR-B05' && r.params.get('type') === 'TRANSFORMADOR' && r.params.get('status') === 'alerta');
     expect(req.request.method).toBe('GET');
     req.flush([equipamento]);
   });
 
-  for (const [filter, value] of [['type', 'DISJUNTOR'], ['risk', 'CRITICO']] as const) {
+  for (const [filter, value] of [['type', 'DISJUNTOR'], ['status', 'nao-conforme']] as const) {
     it(`envia o filtro ${filter} e omite o filtro nulo`, () => {
-      service.list('', filter === 'type' ? value as 'DISJUNTOR' : null, filter === 'risk' ? value as 'CRITICO' : null).subscribe();
+      service.list('', filter === 'type' ? value as 'DISJUNTOR' : null, filter === 'status' ? value as 'nao-conforme' : null).subscribe();
       const req = http.expectOne('/api/equipments?' + filter + '=' + value);
       expect(req.request.params.keys()).toEqual([filter]);
       req.flush([]);

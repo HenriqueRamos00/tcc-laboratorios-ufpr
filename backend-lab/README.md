@@ -352,12 +352,15 @@ Limites: empresa - razão social 200, endereço 255, cidade 120, UF brasileira c
 Para carregar os exemplos, configure `DEMO_SEED_ENABLED=true` e reinicie o Backend Lab. Em um banco vazio, o seed cria:
 
 - 6 empresas, 6 técnicos e 7 clientes;
-- 42 orçamentos com os cinco status comerciais e 60 itens de serviço;
-- 23 execuções com exemplos de resultados, pendências, cancelamentos, validação e publicação;
-- 21 amostras vinculadas aos orçamentos e dois instrumentos laboratoriais;
-- 14 PDFs de proposta, incluindo um documento Lactec e 13 propostas geradas e persistidas para os exemplos do acompanhamento do cliente.
+- 49 orçamentos com os cinco status comerciais e 73 itens de serviço;
+- 48 execuções com exemplos de resultados, pendências, cancelamentos, validação e publicação;
+- 35 amostras vinculadas aos orçamentos e cinco instrumentos laboratoriais;
+- 21 PDFs de proposta, incluindo um documento Lactec, 13 propostas do acompanhamento do cliente e 7 campanhas de monitoramento;
+- 6 equipamentos, 5 deles com histórico de 4 a 6 laudos publicados (27 laudos publicados no total).
 
 Quatro propostas não têm laboratório, escopo, contato próprio ou itens, para demonstrar a consulta de registros antigos. A carteira `DEMO-PIPE-2026` cobre todas as etapas apresentadas no Portal do Cliente, além de cancelamento e recusa, e está ligada às duas empresas ativas da conta `demo.cliente.mariana@example.test`. A interface só apresenta a proposta a partir de `Em negociação`; os PDFs persistidos no seed começam nessa etapa. As execuções têm andamento próprio, separado do status comercial; o exemplo publicado possui referência e data do laudo, mas o arquivo do laudo ainda não é armazenado pelo sistema. As contas e empresas são fictícias; os CNPJs passam pela validação e os novos e-mails usam `example.test`.
+
+O histórico de equipamentos (`demo-equipment-history-seed.sql`) cria cinco equipamentos nas duas empresas ativas da conta `demo.cliente.mariana@example.test`, com amostras de óleo em campanhas semestrais (propostas `DEMO-MON-*`) e ensaios de cromatografia e físico-química publicados. Cada equipamento conta uma história: `DEMO-TR-CIC-01` e `DEMO-TR-AUX-02` estáveis, `DEMO-TR-PIN-02` com falha térmica que evolui até não conforme, `DEMO-RT-UMB-01` com umidade no óleo e `DEMO-TR-ELV-01` com degradação da celulose. Os relatórios são validados e publicados pelos casos de uso da aplicação; em seguida as datas de validação e publicação, e o PDF validado, passam a refletir a data de cada campanha, para que as séries do portal mostrem a evolução no tempo.
 
 As contas adicionadas usam a senha de desenvolvimento `Demo@12345`. Exemplos: `demo.tecnico.helena@example.test` e `demo.cliente.mariana@example.test`. Contas Lactec novas usam a senha `lactec`; senhas de contas existentes não são redefinidas. A senha de administrador é definida separadamente pelas variáveis `AUTH_SEED_ADMIN_*`.
 

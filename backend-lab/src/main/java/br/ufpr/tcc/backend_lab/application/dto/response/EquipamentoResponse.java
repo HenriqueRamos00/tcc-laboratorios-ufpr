@@ -1,7 +1,7 @@
 package br.ufpr.tcc.backend_lab.application.dto.response;
 
 import br.ufpr.tcc.backend_lab.domain.model.entity.Equipamento;
-import br.ufpr.tcc.backend_lab.domain.model.entity.NivelRisco;
+import br.ufpr.tcc.backend_lab.application.dto.response.ClienteResultadoDtos.SituacaoEquipamento;
 import br.ufpr.tcc.backend_lab.domain.model.entity.TipoEquipamento;
 import java.math.BigDecimal;
 
@@ -19,9 +19,10 @@ public record EquipamentoResponse(
 		String oilVolumeLiters,
 		String companyId,
 		String owner,
-		NivelRisco riskLevel
+		// Situação pelos laudos publicados, a mesma do portal do cliente; não é editável.
+		SituacaoEquipamento status
 ) {
-	public static EquipamentoResponse fromEntity(Equipamento equipamento) {
+	public static EquipamentoResponse fromEntity(Equipamento equipamento, SituacaoEquipamento status) {
 		return new EquipamentoResponse(
 				equipamento.getId(), equipamento.getNumeroSerie(), equipamento.getTag(),
 				equipamento.getTipo(), equipamento.getSubestacao(),
@@ -30,7 +31,7 @@ public record EquipamentoResponse(
 				decimal(equipamento.getPotenciaMva()), equipamento.getTipoOleo(),
 				decimal(equipamento.getVolumeOleoLitros()),
 				equipamento.getEmpresa().getId().toString(),
-				equipamento.getEmpresa().getLegalName(), equipamento.getNivelRisco()
+				equipamento.getEmpresa().getLegalName(), status
 		);
 	}
 

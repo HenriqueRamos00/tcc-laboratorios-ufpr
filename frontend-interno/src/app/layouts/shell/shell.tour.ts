@@ -351,8 +351,8 @@ export function pageTourFor(url: string): TourDefinition | null {
       'equipamentos-tecnico',
       'Pesquisar equipamentos',
       'Consulte os equipamentos do laboratório ou use Novo equipamento para cadastrar um.',
-      'Pesquise por número de série, TAG ou proprietário e filtre por tipo ou nível de risco.',
-      'Confira os dados e o nível de risco dos equipamentos listados.',
+      'Pesquise por número de série, TAG ou proprietário e filtre por tipo ou situação.',
+      'Confira os dados e a situação dos equipamentos, calculada pelos laudos publicados.',
     );
   }
   if (path === '/tecnico/relatorios' || /^\/tecnico\/relatorios\/[^/]+$/.test(path)) {

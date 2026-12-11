@@ -149,11 +149,12 @@ class RelatorioControllerTests {
 
         mockMvc.perform(get(CAMINHO).param("published", "true").header("Authorization", tokenTecnico))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.items.length()").value(2))
+                // 2 laudos do fluxo de relatórios + 25 do histórico dos equipamentos; página padrão de 20.
+                .andExpect(jsonPath("$.items.length()").value(20))
                 .andExpect(jsonPath("$.items[0].validationStatus").value("validated"))
                 .andExpect(jsonPath("$.items[0].published").value(true))
                 .andExpect(jsonPath("$.items[0].pdfAvailable").value(true))
-                .andExpect(jsonPath("$.totalItems").value(2));
+                .andExpect(jsonPath("$.totalItems").value(27));
 
         mockMvc.perform(get(CAMINHO).param("pageSize", "101").header("Authorization", tokenTecnico))
                 .andExpect(status().isBadRequest())
@@ -221,6 +222,40 @@ class RelatorioControllerTests {
                 .andExpect(jsonPath("$.test.measurements[2].result.kind").value("not-performed"))
                 .andExpect(jsonPath("$.test.measurements[3].result.kind").value("text"))
                 .andExpect(jsonPath("$.test.measurements[3].result.text").value("0,01%"));
+    }
+
+    @Test
+    @DisplayName("ensaio com mais de um instrumento lista cada medição uma vez e pode ser validado")
+    void ensaioComVariosInstrumentosNaoRepeteMedicoes() throws Exception {
+        Long execucaoId = idExecucao(AMOSTRA_FISICO_QUIMICA);
+        int medicoes = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM medicoes_ensaios WHERE execucao_id = ?", Integer.class, execucaoId);
+        Long instrumentoExtra = jdbc.queryForObject(
+                "SELECT id FROM instrumentos_laboratoriais WHERE numero_patrimonio = 'DEMO-INS-001'", Long.class);
+        jdbc.update("INSERT INTO execucoes_instrumentos (execucao_id, instrumento_id) VALUES (?, ?)",
+                execucaoId, instrumentoExtra);
+        try {
+            Long id = criarRelatorioTemporario(AMOSTRA_FISICO_QUIMICA);
+            mockMvc.perform(get(CAMINHO + "/{id}", id).header("Authorization", tokenTecnico))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.test.instruments.length()").value(2))
+                    .andExpect(jsonPath("$.test.measurements.length()").value(medicoes));
+
+            // O fingerprint do detalhe precisa bater com o que a validação calcula.
+            mockMvc.perform(post(CAMINHO + "/{id}/validation", id)
+                            .header("Authorization", tokenTecnico)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(corpoValidacao(id, 0)))
+                    .andExpect(status().isOk());
+
+            mockMvc.perform(get(CAMINHO + "/{id}", id).header("Authorization", tokenTecnico))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.validationStatus").value("validated"))
+                    .andExpect(jsonPath("$.test.measurements.length()").value(medicoes));
+        } finally {
+            jdbc.update("DELETE FROM execucoes_instrumentos WHERE execucao_id = ? AND instrumento_id = ?",
+                    execucaoId, instrumentoExtra);
+        }
     }
 
     @Test
@@ -408,8 +443,8 @@ class RelatorioControllerTests {
     @DisplayName("mantém validação e documento sem gravação quando o gerador PDF falha")
     void reverteValidacaoQuandoGeradorFalha() throws Exception {
         Long id = criarRelatorioTemporario(AMOSTRA_FISICO_QUIMICA);
-        var relatorio = relatorios.buscarDetalhe(id).orElseThrow();
-        var atual = snapshots.atual(relatorio);
+        var atual = new TransactionTemplate(transactionManager).execute(status ->
+                snapshots.atual(relatorios.buscarDetalhe(id).orElseThrow()));
         var test = atual.test();
         var incompleto = new RelatorioDtos.Ensaio(test.id(), test.code(), test.type(), test.analysisType(),
                 test.method(), test.standard(), test.scheduledDate(), test.technicalStatus(), null,

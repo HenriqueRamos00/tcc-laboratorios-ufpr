@@ -11,16 +11,17 @@ import { RouterLink } from '@angular/router';
 import { combineLatest, EMPTY, of, Subject } from 'rxjs';
 import { catchError, debounceTime, distinctUntilChanged, finalize, startWith, switchMap, tap } from 'rxjs/operators';
 
-import { Equipamento, EquipamentoRisco, EquipamentoTipo, EQUIPAMENTO_RISCOS, EQUIPAMENTO_TIPOS } from '@/app/model/equipamento';
+import { Equipamento, EquipamentoSituacao, EquipamentoTipo, EQUIPAMENTO_SITUACOES, EQUIPAMENTO_TIPOS } from '@/app/model/equipamento';
 import { AppDialogService } from '@/app/services/app-dialog.service';
 import { EquipamentosService } from '@/app/services/equipamentos.service';
 import { ConfirmacaoDialogComponent, ConfirmacaoDialogData } from '@shared/components/confirmacao-dialog/confirmacao-dialog.component';
 import { EquipamentoFormDialogComponent, EquipamentoFormDialogData } from './equipamento-form-dialog.component';
+import { SituacaoEquipamentoComponent } from './situacao-equipamento.component';
 
 @Component({
   selector: 'app-equipamentos',
   standalone: true,
-  imports: [ReactiveFormsModule, MatButtonModule, MatIconModule, MatProgressSpinnerModule, MatSnackBarModule, MatTooltipModule, RouterLink],
+  imports: [ReactiveFormsModule, MatButtonModule, MatIconModule, MatProgressSpinnerModule, MatSnackBarModule, MatTooltipModule, RouterLink, SituacaoEquipamentoComponent],
   templateUrl: './equipamentos.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -33,9 +34,9 @@ export class EquipamentosComponent {
 
   readonly searchControl = new FormControl('', { nonNullable: true });
   readonly typeControl = new FormControl<EquipamentoTipo | ''>('', { nonNullable: true });
-  readonly riskControl = new FormControl<EquipamentoRisco | ''>('', { nonNullable: true });
+  readonly statusControl = new FormControl<EquipamentoSituacao | ''>('', { nonNullable: true });
   readonly tipos = EQUIPAMENTO_TIPOS;
-  readonly riscos = EQUIPAMENTO_RISCOS;
+  readonly situacoes = EQUIPAMENTO_SITUACOES;
   readonly equipamentos = signal<Equipamento[]>([]);
   readonly carregando = signal(true);
   readonly erro = signal(false);
@@ -46,14 +47,14 @@ export class EquipamentosComponent {
     combineLatest([
       this.searchControl.valueChanges.pipe(startWith(this.searchControl.value), debounceTime(300), distinctUntilChanged()),
       this.typeControl.valueChanges.pipe(startWith(this.typeControl.value), distinctUntilChanged()),
-      this.riskControl.valueChanges.pipe(startWith(this.riskControl.value), distinctUntilChanged()),
+      this.statusControl.valueChanges.pipe(startWith(this.statusControl.value), distinctUntilChanged()),
       this.refresh$.pipe(startWith(undefined)),
     ]).pipe(
-      switchMap(([search, type, risk]) => {
+      switchMap(([search, type, status]) => {
         this.carregando.set(true);
         this.erro.set(false);
         this.erroPermissao.set(false);
-        return this.equipmentService.list(search, type || null, risk || null).pipe(
+        return this.equipmentService.list(search, type || null, status || null).pipe(
           tap((equipamentos) => this.equipamentos.set(equipamentos)),
           catchError((error: HttpErrorResponse) => {
             this.equipamentos.set([]);
@@ -82,10 +83,6 @@ export class EquipamentosComponent {
 
   tipoLabel(tipo: EquipamentoTipo): string {
     return this.tipos.find((item) => item.value === tipo)?.label ?? tipo;
-  }
-
-  riscoLabel(risco: EquipamentoRisco): string {
-    return this.riscos.find((item) => item.value === risco)?.label ?? risco;
   }
 
   desativarEquipamento(equipamento: Equipamento): void {

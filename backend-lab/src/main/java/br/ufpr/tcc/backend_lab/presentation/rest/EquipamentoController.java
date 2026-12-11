@@ -8,7 +8,6 @@ import br.ufpr.tcc.backend_lab.application.usecase.DeactivateEquipamentoUseCase;
 import br.ufpr.tcc.backend_lab.application.usecase.ListEquipamentosUseCase;
 import br.ufpr.tcc.backend_lab.application.usecase.ListEmpresasEquipamentoUseCase;
 import br.ufpr.tcc.backend_lab.application.usecase.UpdateEquipamentoUseCase;
-import br.ufpr.tcc.backend_lab.domain.model.entity.NivelRisco;
 import br.ufpr.tcc.backend_lab.domain.model.entity.TipoEquipamento;
 import jakarta.validation.Valid;
 import java.net.URI;
@@ -44,9 +43,9 @@ public class EquipamentoController {
 	public ResponseEntity<List<EquipamentoResponse>> pesquisar(
 			@RequestParam(required = false) String search,
 			@RequestParam(required = false) TipoEquipamento type,
-			@RequestParam(required = false) NivelRisco risk
+			@RequestParam(required = false) String status
 	) {
-		return ResponseEntity.ok(listEquipamentosUseCase.execute(search, type, risk));
+		return ResponseEntity.ok(listEquipamentosUseCase.execute(search, type, status));
 	}
 
 	@PostMapping

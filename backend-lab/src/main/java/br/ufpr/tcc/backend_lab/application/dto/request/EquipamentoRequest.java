@@ -1,6 +1,5 @@
 package br.ufpr.tcc.backend_lab.application.dto.request;
 
-import br.ufpr.tcc.backend_lab.domain.model.entity.NivelRisco;
 import br.ufpr.tcc.backend_lab.domain.model.entity.TipoEquipamento;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Max;
@@ -51,10 +50,7 @@ public record EquipamentoRequest(
 
 		@NotBlank(message = "Proprietário é obrigatório")
 		@Pattern(regexp = "[1-9][0-9]{0,18}", message = "Identificador da empresa deve ser um número inteiro positivo")
-		String companyId,
-
-		@NotNull(message = "Nível de risco é obrigatório")
-		NivelRisco riskLevel
+		String companyId
 ) {
 	public EquipamentoRequest {
 		serialNumber = serialNumber == null ? null : serialNumber.trim();
