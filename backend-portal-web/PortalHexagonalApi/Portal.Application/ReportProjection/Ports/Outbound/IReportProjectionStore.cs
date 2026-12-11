@@ -9,6 +9,8 @@ public interface IReportProjectionStore
 
     Task<IReadOnlyList<LoadScope>> GetActiveScopesAsync(CancellationToken cancellationToken);
 
+    Task EnrollInDailyLoadAsync(IReadOnlyCollection<string> cnpjs, CancellationToken cancellationToken);
+
     Task SaveProgressAsync(
         string cnpj,
         DateTime processedUntilIssueDate,

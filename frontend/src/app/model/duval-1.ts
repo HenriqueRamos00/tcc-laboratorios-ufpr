@@ -28,13 +28,13 @@ export type CodigoDeDuval1 = 'PD' | 'T1' | 'T2' | 'T3' | 'D1' | 'D2' | 'DT';
 
 /** Faixa de temperatura, não nível de energia: T1/T2/T3 são térmicas. */
 export const DESCRICAO_DE_DUVAL_1: Record<CodigoDeDuval1, string> = {
-  PD: 'Descargas parciais',
-  T1: 'Falha térmica abaixo de 300 °C',
-  T2: 'Falha térmica entre 300 °C e 700 °C',
-  T3: 'Falha térmica acima de 700 °C',
-  D1: 'Descargas de baixa energia',
-  D2: 'Descargas de alta energia',
-  DT: 'Mistura de falhas térmicas e elétricas',
+  PD: 'Descargas parciais: pequenas descargas elétricas no isolamento',
+  T1: 'Superaquecimento abaixo de 300 °C',
+  T2: 'Superaquecimento entre 300 °C e 700 °C',
+  T3: 'Superaquecimento acima de 700 °C',
+  D1: 'Faíscas elétricas de baixa energia',
+  D2: 'Arco elétrico de alta energia',
+  DT: 'Superaquecimento e falha elétrica ao mesmo tempo',
 };
 
 /**

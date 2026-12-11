@@ -73,10 +73,9 @@ export const IEC_60599_FAULT_CODES: readonly FaultCode[] = (
   .map((code) => ({ code, description: DESCRICAO_DE_DUVAL_1[code] }));
 
 export const IEC_60599_FAULT_CODE_NOT_ASSESSED =
-  'A faixa de cada razão que leva a um código de falha está na Tabela 1 da IEC 60599, ' +
-  'adotada pela NBR 7274, e não está transcrita no projeto: as razões saem medidas, o ' +
-  'código de falha não é atribuído.';
+  'O portal ainda não converte as razões da IEC 60599 (adotada pela NBR 7274) em tipo de ' +
+  'falha: as razões aparecem medidas, sem indicar o código de falha.';
 
 export const NBR_7274_LIMITS_NOT_ASSESSED =
-  'O valor-limite por gás depende do tipo de equipamento e do histórico da frota, e não ' +
-  'está no projeto: o AutoLAB entrega a concentração medida, não a faixa.';
+  'O limite de cada gás depende do tipo de equipamento e do histórico dos equipamentos ' +
+  'parecidos, e o portal ainda não tem essa informação: aparece só a quantidade medida.';

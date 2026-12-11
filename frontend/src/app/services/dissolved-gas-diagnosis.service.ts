@@ -124,7 +124,7 @@ const TRIANGLE_4_WITHOUT_READING = 'Nenhuma coleta deste laudo tem os três gase
 const TRIANGLE_5_WITHOUT_READING = 'Nenhuma coleta deste laudo tem os três gases do triângulo 5';
 const PENTAGON_WITHOUT_DETECTED_GAS = 'Nenhum dos cinco gases do pentágono foi detectado nesta coleta';
 const PENTAGON_WITH_A_SINGLE_GAS =
-  'Só um dos cinco gases foi detectado: o pentágono não tem área e o centroide não existe';
+  'Só um dos cinco gases foi detectado, e com um gás só não há como posicionar a leitura no pentágono';
 
 /**
  * O que a célula do laudo oferece ao cálculo.

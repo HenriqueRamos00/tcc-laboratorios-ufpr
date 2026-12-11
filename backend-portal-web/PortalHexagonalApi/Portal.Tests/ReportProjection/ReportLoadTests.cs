@@ -738,6 +738,37 @@ public sealed class ReportLoadTests : IDisposable
     }
 
     [Fact]
+    public async Task TheCompaniesOfAClientWhoOpensTheEquipmentEnterTheDailyLoad()
+    {
+        using ProjectionTestStore empty = new();
+        CompanyScope scope = TestCompanies.ScopeOf(TestCompanies.Energy);
+
+        Assert.False(await Load(store: empty).IsDueAtStartupAsync(
+            DateTime.UtcNow, pastTheDailyTime: true, CancellationToken.None));
+
+        await Load(store: empty).RequestVisibleAsync(scope, ["TR-2"], "42", CancellationToken.None);
+
+        Assert.Equal(
+            [TestCompanies.EnergyCnpj],
+            (await empty.Store().GetActiveScopesAsync(CancellationToken.None)).Select(enrolled => enrolled.Cnpj));
+        Assert.True(await Load(store: empty).IsDueAtStartupAsync(
+            DateTime.UtcNow, pastTheDailyTime: true, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task TheGeneralRefreshAlsoEnrollsTheCompaniesInTheDailyLoad()
+    {
+        using ProjectionTestStore empty = new();
+
+        await Load(store: empty).RequestAllAsync(
+            TestCompanies.ScopeOf(TestCompanies.Energy), "42", CancellationToken.None);
+
+        Assert.Equal(
+            [TestCompanies.EnergyCnpj],
+            (await empty.Store().GetActiveScopesAsync(CancellationToken.None)).Select(enrolled => enrolled.Cnpj));
+    }
+
+    [Fact]
     public async Task WithoutAnyActiveCompanyNothingIsDueAndNothingIsRead()
     {
         using ProjectionTestStore empty = new();

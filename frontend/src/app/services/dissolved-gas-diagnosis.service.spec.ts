@@ -261,7 +261,7 @@ describe('DissolvedGasDiagnosisService, pentágono de Duval', () => {
     expect(pentagon.notPlotted).toBeNull();
   });
 
-  it('não atribui zona, e diz que a tabela de zonas não está no projeto', () => {
+  it('não atribui zona, e diz que o portal ainda não classifica as zonas', () => {
     const pentagon = diagnosisOf(collectionWith({})).pentagon;
 
     expect(pentagon.zone).toBeNull();
@@ -308,7 +308,7 @@ describe('DissolvedGasDiagnosisService, IEEE C57.104', () => {
 
     expect(ieee.alarm).toBeNull();
     expect(ieee.attention).toBeNull();
-    expect(ieee.thresholdsNotAssessed).toContain('não estão no projeto');
+    expect(ieee.thresholdsNotAssessed).toContain('o portal ainda não tem essa informação');
     expect(conclusionOf(collectionWith({}), 'IEEE C57.104')?.code).toBe(NOT_ASSESSED_LABEL);
   });
 
@@ -353,7 +353,7 @@ describe('DissolvedGasDiagnosisService, NBR 7274 e IEC 60599', () => {
     const nbr7274 = diagnosisOf(collectionWith({})).nbr7274;
 
     expect(nbr7274.readings.every((reading) => reading.limit === null)).toBeTrue();
-    expect(nbr7274.limitsNotAssessed).toContain('não está no projeto');
+    expect(nbr7274.limitsNotAssessed).toContain('o portal ainda não tem essa informação');
   });
 
   it('deixa lacuna no gás sem ensaio, em vez de desenhar barra zerada', () => {
@@ -376,11 +376,11 @@ describe('DissolvedGasDiagnosisService, NBR 7274 e IEC 60599', () => {
     expect(computedRatio(iec, 2)).toBeCloseTo(960 / 74, 9);
   });
 
-  it('não atribui código de falha, e diz que a tabela de faixas não está no projeto', () => {
+  it('não atribui código de falha, e diz que o portal ainda não converte as razões', () => {
     const iec = diagnosisOf(collectionWith({})).iec60599;
 
     expect(iec.faultCode).toBeNull();
-    expect(iec.faultCodeNotAssessed).toContain('Tabela 1 da IEC 60599');
+    expect(iec.faultCodeNotAssessed).toContain('razões da IEC 60599');
     expect(conclusionOf(collectionWith({}), 'NBR 7274 / IEC 60599')?.code).toBe(NOT_ASSESSED_LABEL);
   });
 
@@ -424,11 +424,11 @@ describe('DissolvedGasDiagnosisService, Rogers', () => {
     expect(computedRatio(rogers, 3)).toBeCloseTo(1297 / 960, 9);
   });
 
-  it('não atribui código de falha, e diz que a tabela de faixas não está no projeto', () => {
+  it('não atribui código de falha, e diz que o portal ainda não converte as razões', () => {
     const rogers = diagnosisOf(collectionWith({})).rogers;
 
     expect(rogers.faultCode).toBeNull();
-    expect(rogers.faultCodeNotAssessed).toContain('não está');
+    expect(rogers.faultCodeNotAssessed).toContain('razões de Rogers');
     expect(conclusionOf(collectionWith({}), 'Rogers')?.code).toBe(NOT_ASSESSED_LABEL);
   });
 });
@@ -484,7 +484,7 @@ describe('DissolvedGasDiagnosisService, conclusões', () => {
     const conclusion = conclusionOf(collectionWith({}), 'Triângulo 1');
 
     expect(conclusion?.code).toBe('D2');
-    expect(conclusion?.description).toBe('Descargas de alta energia');
+    expect(conclusion?.description).toBe('Arco elétrico de alta energia');
   });
 });
 

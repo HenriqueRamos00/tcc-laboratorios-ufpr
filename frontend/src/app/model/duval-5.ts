@@ -63,14 +63,14 @@ export interface GasesDoDuval5 {
 export type CodigoDeDuval5 = 'PD' | 'S' | 'C' | 'O' | 'T2' | 'T3' | 'ND';
 
 export const DESCRICAO_DE_DUVAL_5: Record<CodigoDeDuval5, string> = {
-  PD: 'Descargas parciais',
-  S: 'Gaseificação espúria do óleo (abaixo de 200 °C)',
+  PD: 'Descargas parciais: pequenas descargas elétricas no isolamento',
+  S: 'Gás formado pelo próprio óleo em aquecimento leve (abaixo de 200 °C)',
   // "Possível" é da norma: Cl. D.4 diz "possible carbonization of paper".
   // Confirme com CO/CO₂ e furanos antes de escalar.
-  C: 'Ponto quente com possível carbonização do papel (acima de 300 °C)',
-  O: 'Sobreaquecimento do óleo (abaixo de 250 °C)',
-  T2: 'Falha térmica entre 300 °C e 700 °C, só no óleo',
-  T3: 'Falha térmica acima de 700 °C, só no óleo',
+  C: 'Ponto quente que pode estar queimando o papel isolante (acima de 300 °C)',
+  O: 'Superaquecimento do óleo (abaixo de 250 °C)',
+  T2: 'Superaquecimento entre 300 °C e 700 °C, só no óleo',
+  T3: 'Superaquecimento acima de 700 °C, só no óleo',
   ND: 'Não determinado',
 };
 

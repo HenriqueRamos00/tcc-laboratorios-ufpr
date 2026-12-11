@@ -12,6 +12,9 @@ public sealed class NotConnectedReportProjectionStore : IReportProjectionStore
     public Task<IReadOnlyList<LoadScope>> GetActiveScopesAsync(CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<LoadScope>>([]);
 
+    public Task EnrollInDailyLoadAsync(IReadOnlyCollection<string> cnpjs, CancellationToken cancellationToken) =>
+        Task.CompletedTask;
+
     public Task SaveProgressAsync(
         string cnpj,
         DateTime processedUntilIssueDate,

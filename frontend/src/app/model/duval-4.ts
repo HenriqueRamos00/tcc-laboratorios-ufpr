@@ -52,10 +52,10 @@ export interface GasesDoDuval4 {
 export type CodigoDeDuval4 = 'PD' | 'S' | 'C' | 'O' | 'ND';
 
 export const DESCRICAO_DE_DUVAL_4: Record<CodigoDeDuval4, string> = {
-  PD: 'Descargas parciais',
-  S: 'Gaseificação espúria do óleo (abaixo de 200 °C)',
-  C: 'Aquecimento com possível carbonização do papel (acima de 300 °C)',
-  O: 'Sobreaquecimento do óleo (abaixo de 250 °C)',
+  PD: 'Descargas parciais: pequenas descargas elétricas no isolamento',
+  S: 'Gás formado pelo próprio óleo em aquecimento leve (abaixo de 200 °C)',
+  C: 'Aquecimento que pode estar queimando o papel isolante (acima de 300 °C)',
+  O: 'Superaquecimento do óleo (abaixo de 250 °C)',
   ND: 'Não determinado',
 };
 
