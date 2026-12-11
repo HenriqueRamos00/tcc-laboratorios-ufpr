@@ -1,18 +1,25 @@
 package br.ufpr.tcc.backend_lab.infrastructure.config;
 
 import java.io.IOException;
+import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.util.List;
 import javax.sql.DataSource;
 
 import br.ufpr.tcc.backend_lab.application.dto.request.PublicarRelatorioRequest;
 import br.ufpr.tcc.backend_lab.application.dto.request.ValidarRelatorioRequest;
+import br.ufpr.tcc.backend_lab.application.dto.response.RelatorioDtos;
 import br.ufpr.tcc.backend_lab.application.service.GeradorDocumentoOrcamento;
+import br.ufpr.tcc.backend_lab.application.service.GeradorPdfRelatorio;
+import br.ufpr.tcc.backend_lab.application.service.MontadorSnapshotRelatorio;
 import br.ufpr.tcc.backend_lab.application.usecase.ObterRelatorioUseCase;
 import br.ufpr.tcc.backend_lab.application.usecase.PublicarRelatorioUseCase;
 import br.ufpr.tcc.backend_lab.application.usecase.ValidarRelatorioUseCase;
 import br.ufpr.tcc.backend_lab.domain.model.entity.DocumentoOrcamento;
 import br.ufpr.tcc.backend_lab.domain.repository.DocumentoOrcamentoRepository;
 import br.ufpr.tcc.backend_lab.domain.repository.OrcamentoRepository;
+import br.ufpr.tcc.backend_lab.domain.repository.RelatorioTecnicoRepository;
+import jakarta.persistence.EntityManager;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -33,6 +40,10 @@ public class DemoSeedRunner implements ApplicationRunner {
     private static final String CLIENT_DECISION_SEED_VERSION = "development-client-decisions-v1";
     private static final String QUOTE_PROTOCOL_SEED_VERSION = "development-quote-protocol-v2";
     private static final String REPORT_SEED_VERSION = "development-reports-hu27-v2";
+    private static final String EQUIPMENT_HISTORY_SEED_VERSION = "development-equipment-history-v1";
+    private static final String MONITORING_QUOTE_PREFIX = "DEMO-MON-%";
+    private static final String MONITORING_SAMPLE_PREFIX = "A-MON-%";
+    private static final ZoneId FUSO_LABORATORIO = ZoneId.of("America/Sao_Paulo");
     private static final String CLIENT_PIPELINE_QUOTE_PREFIX = "DEMO-PIPE-2026-%";
     private static final String CLIENT_PURCHASE_ORDER_QUOTE_CODE = "DEMO-PIPE-2026-005";
     private static final String EMAIL_TECNICO_DEMO = "demo.tecnico.helena@example.test";
@@ -49,6 +60,10 @@ public class DemoSeedRunner implements ApplicationRunner {
     private final ObterRelatorioUseCase obterRelatorio;
     private final ValidarRelatorioUseCase validarRelatorio;
     private final PublicarRelatorioUseCase publicarRelatorio;
+    private final RelatorioTecnicoRepository relatorioRepository;
+    private final MontadorSnapshotRelatorio snapshots;
+    private final GeradorPdfRelatorio geradorPdfRelatorio;
+    private final EntityManager entityManager;
 
     public DemoSeedRunner(
             DataSource dataSource,
@@ -58,7 +73,11 @@ public class DemoSeedRunner implements ApplicationRunner {
             GeradorDocumentoOrcamento geradorDocumentoOrcamento,
             ObterRelatorioUseCase obterRelatorio,
             ValidarRelatorioUseCase validarRelatorio,
-            PublicarRelatorioUseCase publicarRelatorio) {
+            PublicarRelatorioUseCase publicarRelatorio,
+            RelatorioTecnicoRepository relatorioRepository,
+            MontadorSnapshotRelatorio snapshots,
+            GeradorPdfRelatorio geradorPdfRelatorio,
+            EntityManager entityManager) {
         this.dataSource = dataSource;
         this.jdbc = jdbc;
         this.orcamentoRepository = orcamentoRepository;
@@ -67,6 +86,10 @@ public class DemoSeedRunner implements ApplicationRunner {
         this.obterRelatorio = obterRelatorio;
         this.validarRelatorio = validarRelatorio;
         this.publicarRelatorio = publicarRelatorio;
+        this.relatorioRepository = relatorioRepository;
+        this.snapshots = snapshots;
+        this.geradorPdfRelatorio = geradorPdfRelatorio;
+        this.entityManager = entityManager;
     }
 
     @Override
@@ -115,6 +138,87 @@ public class DemoSeedRunner implements ApplicationRunner {
             publicarLaudosDemonstrativos();
             jdbc.update("INSERT INTO demo_seed_runs (seed_key) VALUES (?)", REPORT_SEED_VERSION);
         }
+        if (!seedVersionExists(EQUIPMENT_HISTORY_SEED_VERSION)) {
+            new ResourceDatabasePopulator(
+                            new ClassPathResource("database/demo-equipment-history-seed.sql"))
+                    .execute(dataSource);
+            gerarPdfsDasPropostas(jdbc.query(
+                    "SELECT id FROM orcamentos WHERE code LIKE ? ORDER BY code",
+                    (resultSet, rowNum) -> resultSet.getLong("id"),
+                    MONITORING_QUOTE_PREFIX));
+            liberarContextoPersistencia();
+            publicarHistoricoDosEquipamentos();
+            jdbc.update("INSERT INTO demo_seed_runs (seed_key) VALUES (?)", EQUIPMENT_HISTORY_SEED_VERSION);
+        }
+    }
+
+    /**
+     * Valida e publica os laudos do histórico dos equipamentos pelos casos de uso e depois
+     * leva as datas do relatório para a campanha de cada ensaio. Sem isso todos os laudos
+     * teriam a data da carga e as séries do portal mostrariam um único ponto no tempo.
+     */
+    private void publicarHistoricoDosEquipamentos() {
+        record Pendente(long relatorioId, long tecnicoId, OffsetDateTime publicadoEm) { }
+
+        List<Pendente> pendentes = jdbc.query(
+                "SELECT r.id, e.responsavel_id, e.published_at FROM relatorios_tecnicos r "
+                        + "JOIN execucoes_ensaios e ON e.id = r.execucao_id "
+                        + "JOIN amostras a ON a.id = e.amostra_id "
+                        + "WHERE a.codigo LIKE ? AND e.status = 'report-published' "
+                        + "AND e.published_at IS NOT NULL "
+                        + "AND r.validation_status = 'PENDING_VALIDATION' AND r.published = FALSE "
+                        + "ORDER BY e.published_at, r.id",
+                (resultSet, rowNum) -> new Pendente(
+                        resultSet.getLong(1),
+                        resultSet.getLong(2),
+                        resultSet.getObject(3, OffsetDateTime.class)),
+                MONITORING_SAMPLE_PREFIX);
+
+        for (Pendente pendente : pendentes) {
+            String id = Long.toString(pendente.relatorioId());
+            var detalhe = obterRelatorio.executar(id);
+            var validacao = validarRelatorio.executar(id,
+                    new ValidarRelatorioRequest(detalhe.version(), detalhe.contentFingerprint()),
+                    pendente.tecnicoId());
+            publicarRelatorio.executar(id, new PublicarRelatorioRequest(validacao.version()),
+                    pendente.tecnicoId());
+
+            OffsetDateTime publicadoEm = pendente.publicadoEm()
+                    .atZoneSameInstant(FUSO_LABORATORIO).toOffsetDateTime();
+            OffsetDateTime validadoEm = publicadoEm.minusHours(3);
+            jdbc.update(
+                    "UPDATE relatorios_tecnicos SET created_at = ?, validated_at = ?, published_at = ? "
+                            + "WHERE id = ?",
+                    publicadoEm.minusDays(2), validadoEm, publicadoEm, pendente.relatorioId());
+            regerarPdfValidado(pendente.relatorioId(), pendente.tecnicoId(), validadoEm);
+            liberarContextoPersistencia();
+        }
+    }
+
+    /**
+     * Grava o que está pendente e esvazia o contexto de persistência. Cada publicação recarrega
+     * o orçamento com lock; com várias publicações do mesmo orçamento numa só transação, a
+     * entidade já carregada faz o refresh do Hibernate falhar.
+     */
+    private void liberarContextoPersistencia() {
+        entityManager.flush();
+        entityManager.clear();
+    }
+
+    /** O PDF validado traz a data de validação; ele é refeito com a data da campanha. */
+    private void regerarPdfValidado(long relatorioId, long tecnicoId, OffsetDateTime validadoEm) {
+        var relatorio = relatorioRepository.findById(relatorioId)
+                .orElseThrow(() -> new IllegalStateException(
+                        "Relatório de demonstração não encontrado: " + relatorioId));
+        RelatorioDtos.PessoaRef validador = jdbc.queryForObject(
+                "SELECT nome, unidade FROM usuarios WHERE id = ?",
+                (resultSet, rowNum) -> new RelatorioDtos.PessoaRef(
+                        Long.toString(tecnicoId), resultSet.getString("nome"), resultSet.getString("unidade")),
+                tecnicoId);
+        byte[] pdf = geradorPdfRelatorio.gerarValidado(Long.toString(relatorioId),
+                snapshots.conteudo(relatorio), validadoEm, validador);
+        jdbc.update("UPDATE documentos_relatorios SET content = ? WHERE relatorio_id = ?",
+                pdf, relatorioId);
     }
 
     private void publicarLaudosDemonstrativos() {
@@ -153,6 +257,10 @@ public class DemoSeedRunner implements ApplicationRunner {
                         ETAPAS_SEM_PROPOSTA.get(1),
                         ETAPAS_SEM_PROPOSTA.get(2));
 
+        gerarPdfsDasPropostas(quoteIds);
+    }
+
+    private void gerarPdfsDasPropostas(List<Long> quoteIds) {
         for (Long quoteId : quoteIds) {
             if (documentoOrcamentoRepository.existsById(quoteId)) {
                 continue;
