@@ -61,15 +61,33 @@ public class SituacaoEquipamentoCliente {
     /** Devolve uma situação para cada equipamento pedido, mesmo sem nenhuma publicação. */
     public Map<Long, SituacaoEquipamento> calcular(
             Collection<Long> equipamentoIds, Collection<Long> empresaIds) {
+        if (equipamentoIds.isEmpty() || empresaIds.isEmpty()) {
+            return situacoes(equipamentoIds, List.of());
+        }
+        return situacoes(equipamentoIds, relatorios.buscarPublicacoesDosEquipamentos(
+                equipamentoIds, empresaIds, StatusValidacaoRelatorio.VALIDATED));
+    }
+
+    /**
+     * Situação de cada equipamento pelos laudos publicados para a empresa proprietária atual,
+     * a mesma que os clientes dessa empresa veem. Usada pela consulta interna de equipamentos.
+     */
+    public Map<Long, SituacaoEquipamento> calcularPeloProprietario(Collection<Long> equipamentoIds) {
+        if (equipamentoIds.isEmpty()) {
+            return situacoes(equipamentoIds, List.of());
+        }
+        return situacoes(equipamentoIds, relatorios.buscarPublicacoesParaProprietarios(
+                equipamentoIds, StatusValidacaoRelatorio.VALIDATED));
+    }
+
+    private Map<Long, SituacaoEquipamento> situacoes(
+            Collection<Long> equipamentoIds, List<RelatorioTecnico> publicacoes) {
         Map<Long, Map<String, Publicacao>> recentes = new HashMap<>();
-        if (!equipamentoIds.isEmpty() && !empresaIds.isEmpty()) {
-            for (RelatorioTecnico relatorio : relatorios.buscarPublicacoesDosEquipamentos(
-                    equipamentoIds, empresaIds, StatusValidacaoRelatorio.VALIDATED)) {
-                Publicacao publicacao = publicacao(relatorio, snapshots.conteudo(relatorio));
-                recentes.computeIfAbsent(relatorio.getValidatedEquipmentId(), id -> new HashMap<>())
-                        .merge(publicacao.tipo(), publicacao,
-                                (atual, nova) -> MAIS_RECENTE.compare(nova, atual) > 0 ? nova : atual);
-            }
+        for (RelatorioTecnico relatorio : publicacoes) {
+            Publicacao publicacao = publicacao(relatorio, snapshots.conteudo(relatorio));
+            recentes.computeIfAbsent(relatorio.getValidatedEquipmentId(), id -> new HashMap<>())
+                    .merge(publicacao.tipo(), publicacao,
+                            (atual, nova) -> MAIS_RECENTE.compare(nova, atual) > 0 ? nova : atual);
         }
 
         Map<Long, SituacaoEquipamento> situacoes = new LinkedHashMap<>();

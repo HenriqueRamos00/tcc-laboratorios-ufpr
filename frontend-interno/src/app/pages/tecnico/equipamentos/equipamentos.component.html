@@ -30,12 +30,12 @@
       <option [value]="tipo.value">{{ tipo.label }}</option>
     }
   </select>
-  <label class="sr-only" for="equipamentos-risk-filter">Filtrar por nível de risco</label>
-  <select id="equipamentos-risk-filter" [formControl]="riskControl"
+  <label class="sr-only" for="equipamentos-status-filter">Filtrar pela situação nos laudos publicados</label>
+  <select id="equipamentos-status-filter" [formControl]="statusControl"
     class="h-11 rounded-lg border border-lactec-line bg-white px-3 text-sm text-lactec-ink focus:border-lactec-primary focus:outline-none focus:ring-2 focus:ring-lactec-primary/20 md:w-48">
-    <option value="">Todos os riscos</option>
-    @for (risco of riscos; track risco.value) {
-      <option [value]="risco.value">{{ risco.label }}</option>
+    <option value="">Todas as situações</option>
+    @for (situacao of situacoes; track situacao.value) {
+      <option [value]="situacao.value">{{ situacao.label }}</option>
     }
   </select>
 </section>
@@ -64,14 +64,14 @@
   <div data-tour="pagina-resultados" class="mt-6 overflow-hidden rounded-2xl border border-lactec-line bg-white">
     <div class="overflow-x-auto" tabindex="0" role="region" aria-label="Tabela de equipamentos; role horizontalmente para ver todas as colunas">
       <table class="w-full min-w-[900px] border-collapse text-sm">
-        <caption class="sr-only">Equipamentos ativos, com série, TAG, tipo, proprietário, nível de risco e ações.</caption>
+        <caption class="sr-only">Equipamentos ativos, com série, TAG, tipo, proprietário, situação pelos laudos publicados e ações.</caption>
         <thead>
           <tr class="bg-lactec-line-soft text-left">
             <th scope="col" class="px-4 py-3 font-semibold text-lactec-ink">Número de Série</th>
             <th scope="col" class="px-4 py-3 font-semibold text-lactec-ink">TAG</th>
             <th scope="col" class="px-4 py-3 font-semibold text-lactec-ink">Tipo de Equipamento</th>
             <th scope="col" class="px-4 py-3 font-semibold text-lactec-ink">Proprietário</th>
-            <th scope="col" class="px-4 py-3 font-semibold text-lactec-ink">Nível de Risco <span class="sr-only">e ações</span></th>
+            <th scope="col" class="px-4 py-3 font-semibold text-lactec-ink">Situação <span class="sr-only">pelos laudos publicados, e ações</span></th>
           </tr>
         </thead>
         <tbody>
@@ -83,12 +83,7 @@
               <td class="max-w-64 break-words px-4 py-3 text-lactec-ink-soft">{{ equipamento.owner }}</td>
               <td class="px-4 py-2">
                 <div class="flex items-center justify-between gap-4">
-                  <span class="inline-flex rounded-full px-2.5 py-1 text-xs font-semibold"
-                    [class.bg-emerald-100]="equipamento.riskLevel === 'SAUDAVEL'" [class.text-emerald-900]="equipamento.riskLevel === 'SAUDAVEL'"
-                    [class.bg-amber-100]="equipamento.riskLevel === 'ATENCAO'" [class.text-amber-900]="equipamento.riskLevel === 'ATENCAO'"
-                    [class.bg-red-100]="equipamento.riskLevel === 'CRITICO'" [class.text-red-900]="equipamento.riskLevel === 'CRITICO'">
-                    {{ riscoLabel(equipamento.riskLevel) }}
-                  </span>
+                  <app-situacao-equipamento [situacao]="equipamento.status.overall" />
                   <div class="flex whitespace-nowrap">
                     <button mat-icon-button type="button" (click)="editarEquipamento(equipamento)" [disabled]="desativando().has(equipamento.id)"
                       [attr.aria-label]="'Editar equipamento ' + equipamento.tag" matTooltip="Editar equipamento">

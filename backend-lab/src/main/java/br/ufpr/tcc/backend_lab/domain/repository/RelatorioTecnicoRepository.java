@@ -79,6 +79,20 @@ public interface RelatorioTecnicoRepository extends JpaRepository<RelatorioTecni
             @Param("companyIds") Collection<Long> companyIds,
             @Param("validated") StatusValidacaoRelatorio validated);
 
+    // Publicações válidas de cada equipamento feitas para a empresa proprietária atual: o mesmo
+    // recorte que os clientes dessa empresa veem, usado pela consulta interna de equipamentos.
+    @Query("""
+            select r from RelatorioTecnico r, Equipamento e
+            where e.id = r.validatedEquipmentId
+              and r.validatedCompany = e.empresa
+              and e.id in :equipmentIds
+              and r.validationStatus = :validated and r.published = true
+              and exists (select d.id from DocumentoRelatorio d where d.id = r.id and d.pdfValido = true)
+            """)
+    List<RelatorioTecnico> buscarPublicacoesParaProprietarios(
+            @Param("equipmentIds") Collection<Long> equipmentIds,
+            @Param("validated") StatusValidacaoRelatorio validated);
+
     // No histórico do equipamento, mantém a publicação mais recente de cada execução. Empresa e
     // orçamento são filtros opcionais; em empate de data, o maior ID vence.
     @Query(value = """
@@ -259,9 +273,11 @@ public interface RelatorioTecnicoRepository extends JpaRepository<RelatorioTecni
             @Param("published") Boolean published,
             @Param("validatedStatus") StatusValidacaoRelatorio validatedStatus, Pageable pageable);
 
+    // As medições ficam fora do grafo: buscá-las junto com os instrumentos multiplica a lista
+    // (bag) pelo número de instrumentos, e o snapshot sairia com cada medição repetida.
     @EntityGraph(attributePaths = {"execucao", "execucao.amostra", "execucao.amostra.equipamentoAnalisado",
             "execucao.orcamento", "execucao.orcamento.empresa", "execucao.responsavel",
-            "execucao.instrumentos", "execucao.medicoes", "validatedBy"})
+            "execucao.instrumentos", "validatedBy"})
     @Query("select distinct r from RelatorioTecnico r where r.id = :id")
     Optional<RelatorioTecnico> buscarDetalhe(@Param("id") Long id);
 

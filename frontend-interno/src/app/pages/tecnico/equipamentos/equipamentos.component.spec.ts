@@ -30,7 +30,12 @@ describe('Página de equipamentos', () => {
     owner: 'Copel',
     companyId: '3',
     type: 'TRANSFORMADOR',
-    riskLevel: 'ATENCAO',
+    status: {
+      overall: 'alerta',
+      chromatography: { classification: 'alerta', reportId: '41', publishedAt: '2026-09-21T13:00:00Z' },
+      physicalChemical: null,
+      lastPublishedAt: '2026-09-21T13:00:00Z',
+    },
   };
   const disjuntor: Equipamento = {
     id: 13,
@@ -46,7 +51,7 @@ describe('Página de equipamentos', () => {
     owner: 'Lactec',
     companyId: '4',
     type: 'DISJUNTOR',
-    riskLevel: 'CRITICO',
+    status: { overall: 'sem-laudo', chromatography: null, physicalChemical: null, lastPublishedAt: null },
   };
 
   beforeEach(() => {
@@ -98,6 +103,24 @@ describe('Página de equipamentos', () => {
     fixture.destroy();
   }));
 
+  it('mostra a situação calculada pelos laudos, sem controle para alterá-la', fakeAsync(() => {
+    service.list.and.returnValue(of([trafo, disjuntor]));
+    const fixture = createPage();
+    loadPage(fixture);
+
+    const linhas: HTMLTableRowElement[] = Array.from(fixture.nativeElement.querySelectorAll('tbody tr'));
+    const situacoes = linhas.map((linha) => linha.querySelector('app-situacao-equipamento')?.textContent?.trim());
+    expect(situacoes).toEqual(['Alerta', 'Sem resultado']);
+    expect(linhas[0].querySelector('app-situacao-equipamento span')?.classList).toContain('bg-amber-100');
+    expect(fixture.nativeElement.querySelector('thead')?.textContent).toContain('Situação');
+    expect(fixture.nativeElement.querySelectorAll('tbody select, tbody input').length).toBe(0);
+
+    const opcoes = Array.from<HTMLOptionElement>(fixture.nativeElement.querySelectorAll('#equipamentos-status-filter option'))
+      .map((opcao) => opcao.textContent?.trim());
+    expect(opcoes).toEqual(['Todas as situações', 'Não conforme', 'Alerta', 'Normal', 'Sem resultado', 'Sem classificação']);
+    fixture.destroy();
+  }));
+
   it('mostra estado vazio após uma resposta bem-sucedida sem equipamentos', fakeAsync(() => {
     const fixture = createPage();
     loadPage(fixture);
@@ -125,11 +148,11 @@ describe('Página de equipamentos', () => {
     fixture.destroy();
   }));
 
-  it('aguarda 300 ms para buscar e combina texto, tipo e risco', fakeAsync(() => {
+  it('aguarda 300 ms para buscar e combina texto, tipo e situação', fakeAsync(() => {
     const fixture = createPage();
     loadPage(fixture);
     fixture.componentInstance.typeControl.setValue('TRANSFORMADOR');
-    fixture.componentInstance.riskControl.setValue('ATENCAO');
+    fixture.componentInstance.statusControl.setValue('alerta');
     service.list.calls.reset();
     fixture.componentInstance.searchControl.setValue('  TR-B05 ');
     expect(service.list).not.toHaveBeenCalled();
@@ -137,30 +160,30 @@ describe('Página de equipamentos', () => {
     expect(service.list).not.toHaveBeenCalled();
     tick(1);
 
-    expect(service.list).toHaveBeenCalledOnceWith('  TR-B05 ', 'TRANSFORMADOR', 'ATENCAO');
+    expect(service.list).toHaveBeenCalledOnceWith('  TR-B05 ', 'TRANSFORMADOR', 'alerta');
     fixture.destroy();
   }));
 
-  for (const cleared of ['search', 'type', 'risk'] as const) {
+  for (const cleared of ['search', 'type', 'status'] as const) {
     it(`preserva os outros filtros ao limpar ${cleared}`, fakeAsync(() => {
       const fixture = createPage();
       loadPage(fixture);
       fixture.componentInstance.searchControl.setValue('TR-B05');
       fixture.componentInstance.typeControl.setValue('TRANSFORMADOR');
-      fixture.componentInstance.riskControl.setValue('ATENCAO');
+      fixture.componentInstance.statusControl.setValue('alerta');
       tick(300);
       service.list.calls.reset();
 
       if (cleared === 'search') fixture.componentInstance.searchControl.setValue('');
       if (cleared === 'type') fixture.componentInstance.typeControl.setValue('');
-      if (cleared === 'risk') fixture.componentInstance.riskControl.setValue('');
+      if (cleared === 'status') fixture.componentInstance.statusControl.setValue('');
       tick(300);
 
       expect(service.list).toHaveBeenCalledTimes(1);
       expect(service.list).toHaveBeenCalledWith(
         cleared === 'search' ? '' : 'TR-B05',
         cleared === 'type' ? null : 'TRANSFORMADOR',
-        cleared === 'risk' ? null : 'ATENCAO',
+        cleared === 'status' ? null : 'alerta',
       );
       fixture.destroy();
     }));
@@ -244,7 +267,7 @@ describe('Página de equipamentos', () => {
       loadPage(fixture);
       fixture.componentInstance.searchControl.setValue('TR-B05');
       fixture.componentInstance.typeControl.setValue('TRANSFORMADOR');
-      fixture.componentInstance.riskControl.setValue('ATENCAO');
+      fixture.componentInstance.statusControl.setValue('alerta');
       tick(300);
       service.list.calls.reset();
 
@@ -252,7 +275,7 @@ describe('Página de equipamentos', () => {
       else fixture.componentInstance.novoEquipamento();
       fechado.next(trafo);
 
-      expect(service.list).toHaveBeenCalledOnceWith('TR-B05', 'TRANSFORMADOR', 'ATENCAO');
+      expect(service.list).toHaveBeenCalledOnceWith('TR-B05', 'TRANSFORMADOR', 'alerta');
       expect(snackOpen).toHaveBeenCalledWith(
         edicao ? 'Equipamento atualizado.' : 'Equipamento cadastrado.', 'Fechar', jasmine.any(Object),
       );

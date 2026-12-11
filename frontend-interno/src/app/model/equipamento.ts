@@ -1,6 +1,20 @@
 export type EquipamentoTipo = 'TRANSFORMADOR' | 'DISJUNTOR' | 'REATOR' | 'COMUTADOR' | 'TANQUE';
 
-export type EquipamentoRisco = 'SAUDAVEL' | 'ATENCAO' | 'CRITICO';
+/** Situação pelos laudos publicados, com o mesmo vocabulário do portal do cliente. */
+export type EquipamentoSituacao = 'nao-conforme' | 'alerta' | 'normal' | 'sem-classificacao' | 'sem-laudo';
+
+export interface SecaoSituacaoEquipamento {
+  classification: string | null;
+  reportId: string;
+  publishedAt: string | null;
+}
+
+export interface SituacaoEquipamento {
+  overall: EquipamentoSituacao;
+  chromatography: SecaoSituacaoEquipamento | null;
+  physicalChemical: SecaoSituacaoEquipamento | null;
+  lastPublishedAt: string | null;
+}
 
 export interface EquipamentoRequest {
   serialNumber: string;
@@ -14,12 +28,13 @@ export interface EquipamentoRequest {
   oilVolumeLiters: string | null;
   companyId: string;
   type: EquipamentoTipo;
-  riskLevel: EquipamentoRisco;
 }
 
 export interface Equipamento extends EquipamentoRequest {
   id: number;
   owner: string;
+  // Calculada pelo Spring a partir dos laudos publicados para a empresa proprietária; não é editável.
+  status: SituacaoEquipamento;
 }
 
 export const EQUIPAMENTO_TIPOS: { value: EquipamentoTipo; label: string }[] = [
@@ -30,10 +45,11 @@ export const EQUIPAMENTO_TIPOS: { value: EquipamentoTipo; label: string }[] = [
   { value: 'TANQUE', label: 'Tanque' },
 ];
 
-export const EQUIPAMENTO_RISCOS: { value: EquipamentoRisco; label: string }[] = [
-  { value: 'SAUDAVEL', label: 'Saudável' },
-  // Mesmo rótulo que o portal do cliente usa para a classificação "alerta". O código
-  // continua ATENCAO porque é o valor gravado no banco (e na restrição CHECK da coluna).
-  { value: 'ATENCAO', label: 'Alerta' },
-  { value: 'CRITICO', label: 'Crítico' },
+// Mesmos rótulos e mesma ordem do portal do cliente.
+export const EQUIPAMENTO_SITUACOES: { value: EquipamentoSituacao; label: string }[] = [
+  { value: 'nao-conforme', label: 'Não conforme' },
+  { value: 'alerta', label: 'Alerta' },
+  { value: 'normal', label: 'Normal' },
+  { value: 'sem-laudo', label: 'Sem resultado' },
+  { value: 'sem-classificacao', label: 'Sem classificação' },
 ];

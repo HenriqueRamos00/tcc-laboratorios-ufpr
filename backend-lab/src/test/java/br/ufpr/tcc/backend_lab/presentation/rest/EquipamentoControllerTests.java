@@ -13,7 +13,6 @@ import static org.hamcrest.Matchers.nullValue;
 
 import br.ufpr.tcc.backend_lab.domain.model.entity.Equipamento;
 import br.ufpr.tcc.backend_lab.domain.model.entity.Empresa;
-import br.ufpr.tcc.backend_lab.domain.model.entity.NivelRisco;
 import br.ufpr.tcc.backend_lab.domain.model.entity.PerfilUsuario;
 import br.ufpr.tcc.backend_lab.domain.model.entity.TipoEquipamento;
 import br.ufpr.tcc.backend_lab.domain.model.entity.Usuario;
@@ -54,7 +53,7 @@ class EquipamentoControllerTests {
 		empresaRepository.deleteAll();
 		empresa = empresa("EMPRESA A");
 		valid = """
-				{"serialNumber":"SN-001","tag":"TAG-001","type":"TRANSFORMADOR","substation":"SE Norte","primaryVoltage":"13.8","companyId":"%s","riskLevel":"SAUDAVEL"}
+				{"serialNumber":"SN-001","tag":"TAG-001","type":"TRANSFORMADOR","substation":"SE Norte","primaryVoltage":"13.8","companyId":"%s"}
 				""".formatted(empresa.getId());
 	}
 
@@ -89,7 +88,7 @@ class EquipamentoControllerTests {
 		Empresa laboratorio = empresa("Empresa Fictícia");
 		Empresa empresaDestino = empresa("EMPRESA B");
 		String cadastro = """
-				{"serialNumber":"  0000123  ","tag":"  TAG  ","type":"DISJUNTOR","substation":"SE Sul","primaryVoltage":"138.25","manufacturer":" Fabricante A ","manufactureYear":2018,"powerMva":"25.500","oilType":" Mineral ","oilVolumeLiters":"120.750","companyId":"%s","riskLevel":"ATENCAO"}
+				{"serialNumber":"  0000123  ","tag":"  TAG  ","type":"DISJUNTOR","substation":"SE Sul","primaryVoltage":"138.25","manufacturer":" Fabricante A ","manufactureYear":2018,"powerMva":"25.500","oilType":" Mineral ","oilVolumeLiters":"120.750","companyId":"%s"}
 				""".formatted(laboratorio.getId());
 		mockMvc.perform(post(PATH).header("Authorization", token).contentType(MediaType.APPLICATION_JSON).content(cadastro))
 				.andExpect(status().isCreated())
@@ -107,10 +106,11 @@ class EquipamentoControllerTests {
 				.andExpect(jsonPath("$.oilVolumeLiters").value("120.75"))
 				.andExpect(jsonPath("$.owner").value("Empresa Fictícia"))
 				.andExpect(jsonPath("$.companyId").value(laboratorio.getId().toString()))
-				.andExpect(jsonPath("$.riskLevel").value("ATENCAO"));
+				.andExpect(jsonPath("$.status.overall").value("sem-laudo"))
+				.andExpect(jsonPath("$.riskLevel").doesNotExist());
 		Equipamento criado = equipamentoRepository.findAll().get(0);
 		String atualizacao = """
-				{"serialNumber":" 0000123 ","tag":" TAG-NOVA ","type":"REATOR","substation":"SE Leste","primaryVoltage":"230","manufacturer":"Fabricante B","manufactureYear":2022,"powerMva":"30.25","oilType":"Éster","oilVolumeLiters":"140","companyId":"%s","riskLevel":"CRITICO"}
+				{"serialNumber":" 0000123 ","tag":" TAG-NOVA ","type":"REATOR","substation":"SE Leste","primaryVoltage":"230","manufacturer":"Fabricante B","manufactureYear":2022,"powerMva":"30.25","oilType":"Éster","oilVolumeLiters":"140","companyId":"%s"}
 				""".formatted(empresaDestino.getId());
 		mockMvc.perform(put(PATH + "/{id}", criado.getId()).header("Authorization", token)
 					.contentType(MediaType.APPLICATION_JSON).content(atualizacao))
@@ -128,7 +128,7 @@ class EquipamentoControllerTests {
 				.andExpect(jsonPath("$.oilVolumeLiters").value("140"))
 				.andExpect(jsonPath("$.owner").value("EMPRESA B"))
 				.andExpect(jsonPath("$.companyId").value(empresaDestino.getId().toString()))
-				.andExpect(jsonPath("$.riskLevel").value("CRITICO"));
+				.andExpect(jsonPath("$.status.overall").value("sem-laudo"));
 	}
 
 	@Test
@@ -184,14 +184,15 @@ class EquipamentoControllerTests {
 			.andExpect(jsonPath("$.type").value(tipo.name()));
 	}
 
-	@ParameterizedTest
-	@EnumSource(NivelRisco.class)
-	void aceitaNiveisDeRiscoConhecidos(NivelRisco risco) throws Exception {
+	@Test
+	void ignoraNivelDeRiscoEnviadoPorClientesAntigos() throws Exception {
+		// A situação vem dos laudos publicados; um nível de risco no corpo não muda nada.
 		String token = tokenTecnico();
 		mockMvc.perform(post(PATH).header("Authorization", token).contentType(MediaType.APPLICATION_JSON)
-				.content(valid.replace("SAUDAVEL", risco.name())))
+				.content(valid.replace("}", ",\"riskLevel\":\"CRITICO\"}")))
 			.andExpect(status().isCreated())
-			.andExpect(jsonPath("$.riskLevel").value(risco.name()));
+			.andExpect(jsonPath("$.status.overall").value("sem-laudo"))
+			.andExpect(jsonPath("$.riskLevel").doesNotExist());
 	}
 
 	@ParameterizedTest
@@ -200,9 +201,6 @@ class EquipamentoControllerTests {
 		String token = tokenTecnico();
 		mockMvc.perform(post(PATH).header("Authorization", token).contentType(MediaType.APPLICATION_JSON)
 				.content(valid.replace("\"TRANSFORMADOR\"", valor)))
-			.andExpect(status().isBadRequest());
-		mockMvc.perform(post(PATH).header("Authorization", token).contentType(MediaType.APPLICATION_JSON)
-				.content(valid.replace("\"SAUDAVEL\"", valor)))
 			.andExpect(status().isBadRequest());
 	}
 
@@ -219,7 +217,7 @@ class EquipamentoControllerTests {
 	void validaTodosOsCamposObrigatorios() throws Exception {
 		String token = tokenTecnico();
 		JsonMapper mapper = JsonMapper.builder().build();
-		for (String campo : new String[] {"serialNumber", "tag", "type", "substation", "primaryVoltage", "companyId", "riskLevel"}) {
+		for (String campo : new String[] {"serialNumber", "tag", "type", "substation", "primaryVoltage", "companyId"}) {
 			ObjectNode request = (ObjectNode) mapper.readTree(valid);
 			request.remove(campo);
 			String semCampo = mapper.writeValueAsString(request);
@@ -293,7 +291,7 @@ class EquipamentoControllerTests {
 	void aceitaLimitesDosCamposETensao() throws Exception {
 		String token = tokenTecnico();
 		String request = """
-				{"serialNumber":" %s ","tag":" %s ","type":"TRANSFORMADOR","substation":" %s ","primaryVoltage":"999999.999","companyId":"%s","riskLevel":"SAUDAVEL"}
+				{"serialNumber":" %s ","tag":" %s ","type":"TRANSFORMADOR","substation":" %s ","primaryVoltage":"999999.999","companyId":"%s"}
 				""".formatted("S".repeat(100), "T".repeat(100), "U".repeat(150), empresa.getId());
 		mockMvc.perform(post(PATH).header("Authorization", token).contentType(MediaType.APPLICATION_JSON).content(request))
 				.andExpect(status().isCreated())
@@ -335,10 +333,11 @@ class EquipamentoControllerTests {
 		equipamentoRepository.saveAndFlush(porTag);
 		mockMvc.perform(get(PATH).param("search", "pesquisavel").header("Authorization", token))
 			.andExpect(status().isOk()).andExpect(jsonPath("$[0].id").value(porTag.getId()));
-		mockMvc.perform(get(PATH).param("search", "beta").param("type", "REATOR").param("risk", "SAUDAVEL")
+		mockMvc.perform(get(PATH).param("search", "beta").param("type", "REATOR").param("status", "sem-laudo")
 				.header("Authorization", token))
-			.andExpect(status().isOk()).andExpect(jsonPath("$[0].id").value(a.getId()));
-		mockMvc.perform(get(PATH).param("search", "beta").param("type", "REATOR").param("risk", "CRITICO")
+			.andExpect(status().isOk()).andExpect(jsonPath("$[0].id").value(a.getId()))
+			.andExpect(jsonPath("$[0].status.overall").value("sem-laudo"));
+		mockMvc.perform(get(PATH).param("search", "beta").param("type", "REATOR").param("status", "nao-conforme")
 				.header("Authorization", token))
 			.andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
 	}
@@ -348,7 +347,7 @@ class EquipamentoControllerTests {
 		String token = tokenTecnico();
 		mockMvc.perform(get(PATH).header("Authorization", token)).andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
 		mockMvc.perform(get(PATH).param("type", "INVALIDO").header("Authorization", token)).andExpect(status().isBadRequest());
-		mockMvc.perform(get(PATH).param("risk", "INVALIDO").header("Authorization", token)).andExpect(status().isBadRequest());
+		mockMvc.perform(get(PATH).param("status", "CRITICO").header("Authorization", token)).andExpect(status().isBadRequest());
 	}
 
 	@Test
@@ -530,7 +529,6 @@ class EquipamentoControllerTests {
 		equipamento.setSubestacao("SE Teste");
 		equipamento.setTensaoPrimaria(new BigDecimal("13.8"));
 		equipamento.setEmpresa(empresa(proprietario));
-		equipamento.setNivelRisco(NivelRisco.SAUDAVEL);
 		equipamento.setAtivo(ativo);
 		return equipamento;
 	}

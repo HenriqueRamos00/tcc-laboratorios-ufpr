@@ -61,9 +61,12 @@ public class Equipamento {
 	@JoinColumn(name = "empresa_id", nullable = false)
 	private Empresa empresa;
 
+	// Coluna legada: a situação exibida vem dos laudos publicados e não é mais informada no
+	// cadastro. Ela continua mapeada porque bancos existentes têm a coluna NOT NULL e o
+	// ddl-auto=update não remove colunas; sem o mapeamento, novos cadastros falhariam.
 	@Enumerated(EnumType.STRING)
 	@Column(nullable = false, length = 20)
-	private NivelRisco nivelRisco;
+	private NivelRisco nivelRisco = NivelRisco.SAUDAVEL;
 
 	@Column(nullable = false)
 	private boolean ativo = true;

@@ -3,10 +3,12 @@ package br.ufpr.tcc.backend_lab.application.usecase;
 import br.ufpr.tcc.backend_lab.application.dto.request.EquipamentoRequest;
 import br.ufpr.tcc.backend_lab.application.dto.response.EquipamentoResponse;
 import br.ufpr.tcc.backend_lab.application.service.ResolvedorEmpresaEquipamento;
+import br.ufpr.tcc.backend_lab.application.service.SituacaoEquipamentoCliente;
 import br.ufpr.tcc.backend_lab.domain.exception.EquipamentoNaoEncontradoException;
 import br.ufpr.tcc.backend_lab.domain.repository.EquipamentoRepository;
 import br.ufpr.tcc.backend_lab.domain.model.entity.Equipamento;
 import java.math.BigDecimal;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -16,6 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class UpdateEquipamentoUseCase {
 	private final EquipamentoRepository equipamentoRepository;
 	private final ResolvedorEmpresaEquipamento empresas;
+	private final SituacaoEquipamentoCliente situacoes;
 
 	@Transactional
 	public EquipamentoResponse execute(Long id, EquipamentoRequest request) {
@@ -32,8 +35,9 @@ public class UpdateEquipamentoUseCase {
 		equipamento.setPotenciaMva(decimalOpcional(request.powerMva()));
 		equipamento.setTipoOleo(request.oilType());
 		equipamento.setVolumeOleoLitros(decimalOpcional(request.oilVolumeLiters()));
-		equipamento.setNivelRisco(request.riskLevel());
-		return EquipamentoResponse.fromEntity(equipamentoRepository.saveAndFlush(equipamento));
+		Equipamento salvo = equipamentoRepository.saveAndFlush(equipamento);
+		return EquipamentoResponse.fromEntity(salvo,
+				situacoes.calcularPeloProprietario(List.of(salvo.getId())).get(salvo.getId()));
 	}
 
 	private static BigDecimal decimalOpcional(String value) {

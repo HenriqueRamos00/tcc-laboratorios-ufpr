@@ -3,7 +3,7 @@ import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 
 import { API_URL } from '@/app/environment/env';
-import { Equipamento, EquipamentoRequest, EquipamentoRisco, EquipamentoTipo } from '@/app/model/equipamento';
+import { Equipamento, EquipamentoRequest, EquipamentoSituacao, EquipamentoTipo } from '@/app/model/equipamento';
 import { Empresa } from '@/app/model/empresa';
 
 export type EmpresaEquipamento = Pick<Empresa, 'id' | 'legalName' | 'cnpj' | 'status'>;
@@ -17,11 +17,11 @@ export class EquipamentosService {
     return this.http.get<EmpresaEquipamento[]>(`${this.endpoint}/companies`);
   }
 
-  list(search: string, type: EquipamentoTipo | null, risk: EquipamentoRisco | null): Observable<Equipamento[]> {
+  list(search: string, type: EquipamentoTipo | null, status: EquipamentoSituacao | null): Observable<Equipamento[]> {
     let params = new HttpParams();
     if (search.trim()) params = params.set('search', search.trim());
     if (type) params = params.set('type', type);
-    if (risk) params = params.set('risk', risk);
+    if (status) params = params.set('status', status);
     return this.http.get<Equipamento[]>(this.endpoint, { params });
   }
 

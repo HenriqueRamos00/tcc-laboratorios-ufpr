@@ -11,10 +11,18 @@ describe('Formulário de equipamento', () => {
   const fields = {
     serialNumber: '00099001', tag: 'TR-C10', type: 'TRANSFORMADOR', substation: 'SE Norte',
     primaryVoltage: '13.8', manufacturer: 'WEG', manufactureYear: 2018, powerMva: '25.5',
-    oilType: 'Mineral', oilVolumeLiters: '1200', companyId: '3', riskLevel: 'SAUDAVEL',
+    oilType: 'Mineral', oilVolumeLiters: '1200', companyId: '3',
   } satisfies EquipamentoRequest;
   const empresa: EmpresaEquipamento = { id: '3', legalName: 'UFPR', cnpj: '04368898000106', status: 'ACTIVE' };
-  const equipamento: Equipamento = { id: 12, ...fields, owner: 'UFPR' };
+  const equipamento: Equipamento = {
+    id: 12, ...fields, owner: 'UFPR',
+    status: {
+      overall: 'nao-conforme',
+      chromatography: { classification: 'nao-conforme', reportId: '41', publishedAt: '2026-09-21T13:00:00Z' },
+      physicalChemical: { classification: 'normal', reportId: '42', publishedAt: '2026-09-22T18:00:00Z' },
+      lastPublishedAt: '2026-09-22T18:00:00Z',
+    },
+  };
   let service: jasmine.SpyObj<EquipamentosService>;
   let dialogRef: jasmine.SpyObj<MatDialogRef<EquipamentoFormDialogComponent>>;
 
@@ -38,7 +46,7 @@ describe('Formulário de equipamento', () => {
     return fixture;
   }
 
-  it('começa vazio e exige todos os sete campos', () => {
+  it('começa vazio e exige todos os seis campos', () => {
     const fixture = createComponent();
     const component = fixture.componentInstance;
     const initialValues = component.form.getRawValue();
@@ -47,7 +55,7 @@ describe('Formulário de equipamento', () => {
     expect(initialValues.manufactureYear).toBeNull();
     component.save();
     expect(component.form.invalid).toBeTrue();
-    const requiredFields = ['serialNumber', 'tag', 'type', 'substation', 'primaryVoltage', 'companyId', 'riskLevel'] as const;
+    const requiredFields = ['serialNumber', 'tag', 'type', 'substation', 'primaryVoltage', 'companyId'] as const;
     expect(requiredFields.every((field) => component.form.controls[field].invalid
       && component.form.controls[field].touched)).toBeTrue();
     expect(['manufacturer', 'manufactureYear', 'powerMva', 'oilType', 'oilVolumeLiters']
@@ -102,14 +110,27 @@ describe('Formulário de equipamento', () => {
   });
 
   it('envia todos os campos editáveis na atualização', () => {
-    const updated = { ...equipamento, tag: 'TR-B08', riskLevel: 'ATENCAO' as const };
+    const updated = { ...equipamento, tag: 'TR-B08' };
     service.update.and.returnValue(of(updated));
     const component = createComponent(equipamento).componentInstance;
-    component.form.patchValue({ tag: 'TR-B08', riskLevel: 'ATENCAO' });
+    component.form.patchValue({ tag: 'TR-B08' });
     component.save();
-    expect(service.update).toHaveBeenCalledOnceWith(12, { ...fields, tag: 'TR-B08', riskLevel: 'ATENCAO' });
+    expect(service.update).toHaveBeenCalledOnceWith(12, { ...fields, tag: 'TR-B08' });
     expect(service.create).not.toHaveBeenCalled();
     expect(dialogRef.close).toHaveBeenCalledOnceWith(updated);
+  });
+
+  it('mostra a situação pelos laudos só na edição, sem campo para alterá-la', () => {
+    const edicao: HTMLElement = createComponent(equipamento).nativeElement;
+    const situacao = edicao.querySelector('[data-testid="equipamento-situacao"]');
+    expect(situacao?.querySelector('app-situacao-equipamento')?.textContent?.trim()).toBe('Não conforme');
+    expect(situacao?.textContent).toContain('laudos publicados');
+    expect(situacao?.querySelector('select, input')).toBeNull();
+    expect(edicao.querySelector('#equipamento-risk')).toBeNull();
+
+    TestBed.resetTestingModule();
+    const cadastro: HTMLElement = createComponent().nativeElement;
+    expect(cadastro.querySelector('[data-testid="equipamento-situacao"]')).toBeNull();
   });
 
   it('permite cadastrar sem dados de placa adicionais e envia ausências como null', () => {

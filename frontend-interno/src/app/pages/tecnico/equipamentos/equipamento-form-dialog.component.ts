@@ -6,9 +6,10 @@ import { MatButtonModule } from '@angular/material/button';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { catchError, EMPTY, finalize } from 'rxjs';
 
-import { Equipamento, EquipamentoRequest, EquipamentoRisco, EquipamentoTipo, EQUIPAMENTO_RISCOS, EQUIPAMENTO_TIPOS } from '@/app/model/equipamento';
+import { Equipamento, EquipamentoRequest, EquipamentoTipo, EQUIPAMENTO_TIPOS } from '@/app/model/equipamento';
 import { EmpresaEquipamento, EquipamentosService } from '@/app/services/equipamentos.service';
 import { DialogShellComponent } from '@shared/components/dialog-shell/dialog-shell.component';
+import { SituacaoEquipamentoComponent } from './situacao-equipamento.component';
 
 const textValidator = (max: number): ValidatorFn => (control) => {
   const value = control.value.trim();
@@ -48,7 +49,7 @@ export interface EquipamentoFormDialogData {
 @Component({
   selector: 'app-equipamento-form-dialog',
   standalone: true,
-  imports: [ReactiveFormsModule, MatButtonModule, DialogShellComponent],
+  imports: [ReactiveFormsModule, MatButtonModule, DialogShellComponent, SituacaoEquipamentoComponent],
   templateUrl: './equipamento-form-dialog.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -65,7 +66,6 @@ export class EquipamentoFormDialogComponent {
   readonly companyOptions = signal<EmpresaEquipamento[]>([]);
   readonly isEditing = this.data.equipamento !== null;
   readonly tipos = EQUIPAMENTO_TIPOS;
-  readonly riscos = EQUIPAMENTO_RISCOS;
 
   readonly form = this.formBuilder.nonNullable.group({
     serialNumber: [this.data.equipamento?.serialNumber ?? '', textValidator(100)],
@@ -80,7 +80,6 @@ export class EquipamentoFormDialogComponent {
     oilVolumeLiters: [this.data.equipamento?.oilVolumeLiters ?? '', optionalPositiveDecimalValidator(true)],
     companyId: [this.data.equipamento?.companyId ?? '', [Validators.required, (control: AbstractControl) =>
       this.companyOptions().some((empresa) => empresa.id === control.value) ? null : { company: true }]],
-    riskLevel: [this.data.equipamento?.riskLevel ?? ('' as EquipamentoRisco | ''), Validators.required],
   });
 
   constructor() {
@@ -116,7 +115,7 @@ export class EquipamentoFormDialogComponent {
       return;
     }
     const value = this.form.getRawValue();
-    if (!value.type || !value.riskLevel) return;
+    if (!value.type) return;
     const request: EquipamentoRequest = {
       serialNumber: value.serialNumber.trim(),
       tag: value.tag.trim(),
@@ -129,7 +128,6 @@ export class EquipamentoFormDialogComponent {
       oilType: value.oilType.trim() || null,
       oilVolumeLiters: value.oilVolumeLiters.trim() ? value.oilVolumeLiters.trim().replace(',', '.') : null,
       companyId: value.companyId,
-      riskLevel: value.riskLevel,
     };
     this.saving.set(true);
     this.dialogRef.disableClose = true;
