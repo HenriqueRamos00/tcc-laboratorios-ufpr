@@ -71,7 +71,7 @@ INSERT INTO execucoes_ensaios (codigo, amostra_id, orcamento_id, responsavel_id,
                               report_reference, published_at, version, atualizado_em)
 SELECT 'E-' || seed.code || '-' || seed.status,
        amostra.id, orcamento.id, tecnico.id, seed.tipo, seed.metodo, seed.norma,
-       DATE '2026-10-30', seed.status, seed.report_reference, seed.published_at,
+       DATE '2026-10-30', seed.status, seed.report_reference, CAST(seed.published_at AS TIMESTAMP WITH TIME ZONE),
        0, TIMESTAMP WITH TIME ZONE '2026-10-30 09:00:00-03:00'
 FROM (VALUES
     ('DEMO-PIPE-2026-009', 'incomplete', 'Análise de óleo isolante', 'Análise físico-química', 'ABNT NBR 10576', NULL, NULL),
