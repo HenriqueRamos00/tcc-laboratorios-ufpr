@@ -167,9 +167,18 @@ class DemoSeedRunnerTests {
                                 + "WHERE e.orcamento_id = o.id)",
                         Integer.class));
         assertEquals(
-                16,
+                15,
                 jdbc.queryForObject(
                         "SELECT COUNT(DISTINCT stage) FROM orcamentos WHERE code LIKE 'DEMO-PIPE-2026-%'",
+                        Integer.class));
+        // Toda execução marcada como publicada tem um relatório técnico publicado de verdade.
+        assertEquals(
+                0,
+                jdbc.queryForObject(
+                        "SELECT COUNT(*) FROM execucoes_ensaios e "
+                                + "WHERE e.status = 'report-published' AND NOT EXISTS ("
+                                + "SELECT 1 FROM relatorios_tecnicos r "
+                                + "WHERE r.execucao_id = e.id AND r.published = TRUE)",
                         Integer.class));
         assertEquals(
                 0,

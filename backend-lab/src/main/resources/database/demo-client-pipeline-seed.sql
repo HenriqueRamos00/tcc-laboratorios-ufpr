@@ -22,7 +22,7 @@ FROM (VALUES
     ('98765432000198', 'DEMO-PIPE-2026-011', 'Óleo isolante - unidade TR-22', 'InProgress', 'Validado', 'Resultados revisados por responsável técnico para unidade TR-22.', 'Laboratório de Óleos e Combustíveis', 'Análise físico-química e revisão técnica dos resultados.', 'Mariana Costa', 'demo.cliente.mariana@example.test', 8200.00, TIMESTAMP WITH TIME ZONE '2026-10-18 09:00:00-03:00'),
     ('87654321000198', 'DEMO-PIPE-2026-012', 'Compósito de proteção - lote 31', 'InProgress', 'Finalizado', 'Execução laboratorial finalizada e pronta para preparação do relatório.', 'Laboratório de Materiais e Polímeros', 'Ensaio de tração em corpos de prova do lote 31.', 'Mariana Costa', 'demo.cliente.mariana@example.test', 8900.00, TIMESTAMP WITH TIME ZONE '2026-10-17 09:00:00-03:00'),
     ('98765432000198', 'DEMO-PIPE-2026-013', 'Óleo isolante - conjunto TR-24', 'InProgress', 'Elaborando relatório', 'Resultados aprovados e relatório técnico em preparação.', 'Laboratório de Óleos e Combustíveis', 'Análise de rotina com emissão de relatório técnico.', 'Mariana Costa', 'demo.cliente.mariana@example.test', 7600.00, TIMESTAMP WITH TIME ZONE '2026-10-16 09:00:00-03:00'),
-    ('87654321000198', 'DEMO-PIPE-2026-014', 'Compósito de cobertura - lote 14', 'Finished', 'Relatório publicado', 'Relatório técnico publicado após revisão dos ensaios do lote 14.', 'Laboratório de Materiais e Polímeros', 'Caracterização mecânica e emissão de laudo.', 'Mariana Costa', 'demo.cliente.mariana@example.test', 12400.00, TIMESTAMP WITH TIME ZONE '2026-10-15 09:00:00-03:00'),
+    ('87654321000198', 'DEMO-PIPE-2026-014', 'Compósito de cobertura - lote 14', 'InProgress', 'Elaborando relatório', 'Ensaios de flexão aprovados e relatório técnico do lote 14 em preparação.', 'Laboratório de Materiais e Polímeros', 'Caracterização mecânica e emissão de laudo.', 'Mariana Costa', 'demo.cliente.mariana@example.test', 12400.00, TIMESTAMP WITH TIME ZONE '2026-10-15 09:00:00-03:00'),
     ('98765432000198', 'DEMO-PIPE-2026-015', 'Óleo isolante - solicitação suspensa', 'Cancelled', 'Cancelado', 'Solicitação cancelada antes do recebimento da amostra.', 'Laboratório de Óleos e Combustíveis', 'Avaliação de óleo isolante não iniciada.', 'Mariana Costa', 'demo.cliente.mariana@example.test', 5300.00, TIMESTAMP WITH TIME ZONE '2026-10-14 09:00:00-03:00'),
     ('87654321000198', 'DEMO-PIPE-2026-016', 'Compósito de carenagem - consulta técnica', 'Refused', 'Recusado', 'Solicitação recusada após análise de escopo e disponibilidade técnica.', 'Laboratório de Materiais e Polímeros', 'Consulta para ensaio de material compósito.', 'Mariana Costa', 'demo.cliente.mariana@example.test', 6700.00, TIMESTAMP WITH TIME ZONE '2026-10-13 09:00:00-03:00')
 ) AS seed(cnpj, code, name, status, stage, description, laboratory_name, scope,
@@ -79,7 +79,9 @@ FROM (VALUES
     ('DEMO-PIPE-2026-011', 'validated', 'Análise de óleo isolante', 'Análise físico-química', 'ABNT NBR 10576', NULL, NULL),
     ('DEMO-PIPE-2026-012', 'finalized', 'Ensaio de compósito', 'Ensaio de tração', 'ASTM D3039', NULL, NULL),
     ('DEMO-PIPE-2026-013', 'drafting-report', 'Análise de óleo isolante', 'Análise físico-química', 'ABNT NBR 10576', NULL, NULL),
-    ('DEMO-PIPE-2026-014', 'report-published', 'Ensaio de compósito', 'Ensaio de flexão', 'ASTM D7264', 'LAUDO-PIPE-2026-014-A', TIMESTAMP WITH TIME ZONE '2026-10-29 15:30:00-03:00')
+    -- Fica antes da publicação: os orçamentos com laudo publicado são os que têm relatório técnico
+    -- de verdade, criados e publicados pelo DemoSeedRunner.
+    ('DEMO-PIPE-2026-014', 'drafting-report', 'Ensaio de compósito', 'Ensaio de flexão', 'ASTM D7264', NULL, NULL)
 ) AS seed(code, status, tipo, metodo, norma, report_reference, published_at)
 JOIN orcamentos orcamento ON orcamento.code = seed.code
 JOIN amostras amostra ON amostra.codigo = 'A-PIPE-' || orcamento.code
