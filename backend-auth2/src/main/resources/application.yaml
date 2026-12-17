@@ -274,6 +274,19 @@ auth:
     # porque ele **abre** a conta: cada hora a mais e uma hora em que um link parado em caixa
     # postal ou em historico de navegador continua valendo como chave.
     lifetime: PT1H
+  login-attempt:
+    # Quanto tempo um contador sobrevive depois da ultima falha. Trinta dias porque a regra
+    # das cinco tentativas fala de falha recente: contador parado ha um mes nao representa
+    # ameaca nenhuma, e o historico de quem tentou entrar vive na trilha de auditoria, que tem
+    # prazo proprio. Prazo menor comecaria a apagar contador ainda util; maior so adia.
+    retention: P30D
+    # Horario do expurgo, fora da janela de uso. O comando recorta por intervalo de tempo e
+    # apoia no indice de ultima falha, entao e barato, mas nao ha motivo para disputar conexao
+    # do pool com o login.
+    purge-cron: "0 20 3 * * *"
+    # Fuso declarado, e nao herdado do contentor. Sem isto o horario acima mudaria de
+    # significado conforme a imagem base e o expurgo poderia cair dentro do dia de trabalho.
+    purge-zone: America/Sao_Paulo
   notification:
     # Pool e fila dimensionados e declarados, nunca no padrao implicito. Duas threads sao
     # duas conexoes simultaneas ao servidor, que e o que um provedor com limite de conexao

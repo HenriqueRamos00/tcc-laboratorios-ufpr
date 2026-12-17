@@ -74,6 +74,23 @@ public class LoginAttemptLedger {
     }
 
     /**
+     * Expurga contadores antigos e ja resolvidos, e devolve quantas linhas sairam.
+     *
+     * A tabela guarda uma linha por identificador ja apresentado, e quem decide quantos
+     * identificadores distintos existem e quem tenta entrar, nao o cadastro: e-mail que nunca
+     * foi cliente tambem gera linha, porque a contagem precisa valer para endereco inexistente
+     * sob pena de entregar quais enderecos existem. Sem expurgo a tabela cresce sem teto.
+     *
+     * Apagar contador resolvido nao enfraquece o controle. A regra das cinco tentativas fala
+     * de falha recente, e contador parado ha meses ja nao representa ameaca nenhuma; o
+     * historico de quem tentou entrar vive na trilha de auditoria, que e outro lugar e tem
+     * outro prazo. Como efeito de borda a conta pouco usada deixa de acumular falha antiga.
+     */
+    public int purgeSettled(Duration retention) {
+        return attempts.deleteSettledOlderThan(retention.toSeconds());
+    }
+
+    /**
      * Garante a linha do contador, tolerando a corrida.
      *
      * Duas tentativas simultaneas do mesmo identificador podem criar a linha ao mesmo tempo.
