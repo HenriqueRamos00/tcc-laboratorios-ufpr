@@ -117,4 +117,27 @@ interface LoginAttemptRepository extends JpaRepository<LoginAttempt, byte[]> {
              where attempt.attemptKey = :attemptKey
             """)
     Optional<Integer> readFailedAttempts(@Param("attemptKey") byte[] attemptKey);
+
+    /**
+     * Apaga os contadores ja resolvidos cuja ultima falha e mais antiga que o periodo pedido,
+     * e devolve quantas linhas sairam.
+     *
+     * Fica em SQL pelo mesmo motivo dos outros dois comandos de escrita: o limite de tempo e
+     * calculado pelo relogio do banco. Comparar com o relogio da aplicacao faria o corte
+     * depender de quem roda a tarefa, e nao de quem gravou a linha, e as duas maquinas podem
+     * estar em fusos ou em minutos diferentes.
+     *
+     * A condicao de bloqueio nao e detalhe, e protege quem esta trancado neste instante.
+     * Apagar a linha de uma conta sob bloqueio destranca a conta, entao um expurgo sem essa
+     * clausula devolveria cinco tentativas novas justamente a quem esta atacando uma conta
+     * agora. So sai contador que ja venceu o bloqueio ou que nunca bloqueou.
+     */
+    @Transactional
+    @Modifying
+    @Query(value = """
+            DELETE FROM LOGIN_ATTEMPT
+             WHERE LAST_FAILURE_AT < SYSTIMESTAMP - NUMTODSINTERVAL(:retentionSeconds, 'SECOND')
+               AND (LOCKED_UNTIL IS NULL OR LOCKED_UNTIL <= SYSTIMESTAMP)
+            """, nativeQuery = true)
+    int deleteSettledOlderThan(@Param("retentionSeconds") long retentionSeconds);
 }
