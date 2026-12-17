@@ -115,7 +115,7 @@ class AccountWriteScopeIntegrationTest extends OracleIntegrationTestBase {
 
     private void insertApplication(long identifier) {
         database.statement("INSERT INTO APPLICATION (ID, CODE, NAME, ACTIVE, CREATED_AT,"
-                        + " UPDATED_AT) VALUES (:id, :code, :code, TRUE, :now, :now)")
+                        + " UPDATED_AT) VALUES (:id, :code, :code, 1, :now, :now)")
                 .with("id", identifier).with("code", "escopo-de-gravacao-" + identifier)
                 .with("now", OffsetDateTime.now()).run();
     }

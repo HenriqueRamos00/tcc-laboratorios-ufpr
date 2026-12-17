@@ -29,7 +29,7 @@ public final class AdministrativeSessions {
         OffsetDateTime now = OffsetDateTime.now();
         database.statement("INSERT INTO ADMINISTRATOR (ID, NAME, EMAIL, EMAIL_NORMALIZED, ACTIVE,"
                         + " PASSWORD_HASH, CREATED_AT, UPDATED_AT)"
-                        + " VALUES (:id, 'Administrador da suite', :email, :email, TRUE,"
+                        + " VALUES (:id, 'Administrador da suite', :email, :email, 1,"
                         + " 'forma-guardada-que-nao-autentica', :now, :now)")
                 .with("id", administratorId).with("email", email).with("now", now).run();
         AdministrativeToken token = AdministrativeToken.generate();

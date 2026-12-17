@@ -74,7 +74,7 @@ class AdministratorLifecycleContractIntegrationTest extends OracleIntegrationTes
         database.statement("DELETE FROM ADMINISTRATOR").run();
         database.statement("INSERT INTO ADMINISTRATOR (ID, NAME, EMAIL, EMAIL_NORMALIZED, ACTIVE,"
                         + " PASSWORD_HASH, CREATED_AT, UPDATED_AT)"
-                        + " VALUES (:id, 'Dono do cadastro', :email, :email, TRUE, :hash, :now,"
+                        + " VALUES (:id, 'Dono do cadastro', :email, :email, 1, :hash, :now,"
                         + " :now)")
                 .with("id", 900_001L).with("email", OWNER_EMAIL)
                 .with("hash", passwordEncoder.encode(OWNER_PASSWORD))
@@ -220,7 +220,7 @@ class AdministratorLifecycleContractIntegrationTest extends OracleIntegrationTes
     @Order(8)
     @DisplayName("desativar o unico administrador ativo e recusado")
     void deactivatingTheOnlyActiveAdministratorIsRefused() throws Exception {
-        database.statement("UPDATE ADMINISTRATOR SET ACTIVE = FALSE WHERE ID <> :owner")
+        database.statement("UPDATE ADMINISTRATOR SET ACTIVE = 0 WHERE ID <> :owner")
                 .with("owner", Long.parseLong(ownerIdentifier)).run();
 
         MvcResult refused = mockMvc.perform(put("/api/admins/" + ownerIdentifier)
@@ -451,7 +451,7 @@ class AdministratorLifecycleContractIntegrationTest extends OracleIntegrationTes
         String freshToken = signIn(SECOND_EMAIL, SECOND_PASSWORD);
         assertThat(statusOfListingWith(freshToken)).isEqualTo(200);
 
-        database.statement("UPDATE ADMINISTRATOR SET ACTIVE = FALSE WHERE ID = :id")
+        database.statement("UPDATE ADMINISTRATOR SET ACTIVE = 0 WHERE ID = :id")
                 .with("id", Long.parseLong(secondIdentifier)).run();
 
         MvcResult afterwards = mockMvc.perform(get("/api/admins")

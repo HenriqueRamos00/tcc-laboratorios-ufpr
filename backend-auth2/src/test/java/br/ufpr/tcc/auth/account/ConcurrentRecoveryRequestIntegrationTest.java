@@ -55,7 +55,7 @@ class ConcurrentRecoveryRequestIntegrationTest extends OracleIntegrationTestBase
         long applicationId = NEXT.incrementAndGet();
         String code = "corrida-recuperacao-" + applicationId;
         database.statement("INSERT INTO APPLICATION (ID, CODE, NAME, ACTIVE, CREATED_AT, UPDATED_AT)"
-                        + " VALUES (:id, :code, :code, TRUE, :now, :now)")
+                        + " VALUES (:id, :code, :code, 1, :now, :now)")
                 .with("id", applicationId).with("code", code)
                 .with("now", OffsetDateTime.now()).run();
         ApplicationCaller caller = new ApplicationCaller(applicationId, code);

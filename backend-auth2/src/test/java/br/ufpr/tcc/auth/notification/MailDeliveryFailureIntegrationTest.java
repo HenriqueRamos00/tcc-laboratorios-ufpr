@@ -65,7 +65,7 @@ class MailDeliveryFailureIntegrationTest extends OracleIntegrationTestBase {
         long identifier = NEXT.incrementAndGet();
         applicationId = Long.toString(identifier);
         database.statement("INSERT INTO APPLICATION (ID, CODE, NAME, ACTIVE, CREATED_AT, UPDATED_AT)"
-                        + " VALUES (:id, :code, :code, TRUE, :now, :now)")
+                        + " VALUES (:id, :code, :code, 1, :now, :now)")
                 .with("id", identifier).with("code", "envio-" + identifier)
                 .with("now", OffsetDateTime.now()).run();
         ServiceToken token = ServiceToken.generate();

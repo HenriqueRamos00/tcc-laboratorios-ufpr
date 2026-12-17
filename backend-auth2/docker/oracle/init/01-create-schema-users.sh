@@ -74,7 +74,7 @@ APPLICATION_PASSWORD_LITERAL=$(escape_for_pl_sql_literal "${AUTH_APPLICATION_PAS
 
 sqlplus -S -L "/ as sysdba" <<SQL
 WHENEVER SQLERROR EXIT 1
-ALTER SESSION SET CONTAINER = ${ORACLE_PDB:-FREEPDB1};
+ALTER SESSION SET CONTAINER = ${ORACLE_PDB:-XEPDB1};
 
 -- Senha de servico nao e senha de pessoa: quem a troca e o operador, por mudanca de .env, e
 -- nao o calendario do banco. Medido neste Oracle: o perfil DEFAULT vence a senha em 180

@@ -54,7 +54,7 @@ class AdministrativeLoginLockOutIntegrationTest extends OracleIntegrationTestBas
         email = "bloqueio." + identifier + "@lactec.exemplo";
         database.statement("INSERT INTO ADMINISTRATOR (ID, NAME, EMAIL, EMAIL_NORMALIZED, ACTIVE,"
                         + " PASSWORD_HASH, CREATED_AT, UPDATED_AT)"
-                        + " VALUES (:id, 'Administrador do bloqueio', :email, LOWER(:email), TRUE,"
+                        + " VALUES (:id, 'Administrador do bloqueio', :email, LOWER(:email), 1,"
                         + " :hash, :now, :now)")
                 .with("id", identifier).with("email", email)
                 .with("hash", passwordEncoder.encode(PASSWORD))
@@ -128,7 +128,7 @@ class AdministrativeLoginLockOutIntegrationTest extends OracleIntegrationTestBas
         long applicationId = NEXT.incrementAndGet();
         String code = "bloqueio-" + applicationId;
         database.statement("INSERT INTO APPLICATION (ID, CODE, NAME, ACTIVE, CREATED_AT, UPDATED_AT)"
-                        + " VALUES (:id, :code, :code, TRUE, :now, :now)")
+                        + " VALUES (:id, :code, :code, 1, :now, :now)")
                 .with("id", applicationId).with("code", code)
                 .with("now", OffsetDateTime.now()).run();
         ServiceToken token = ServiceToken.generate();

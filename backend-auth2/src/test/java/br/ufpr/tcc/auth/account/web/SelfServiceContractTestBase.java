@@ -83,7 +83,7 @@ abstract class SelfServiceContractTestBase extends OracleIntegrationTestBase {
     private String registerApplication(long id) {
         OffsetDateTime now = OffsetDateTime.now();
         database.statement("INSERT INTO APPLICATION (ID, CODE, NAME, ACTIVE, CREATED_AT, UPDATED_AT)"
-                        + " VALUES (:id, :code, :code, TRUE, :now, :now)")
+                        + " VALUES (:id, :code, :code, 1, :now, :now)")
                 .with("id", id).with("code", "autoatendimento-" + id).with("now", now).run();
         ServiceToken token = ServiceToken.generate();
         database.statement("INSERT INTO APPLICATION_TOKEN (ID, APPLICATION_ID, NAME, TOKEN_DIGEST,"

@@ -57,7 +57,7 @@ class ApplicationTokenLifecycleContractIntegrationTest extends OracleIntegration
         String email = "admin.token" + NEXT.incrementAndGet() + "@lactec.exemplo";
         database.statement("INSERT INTO ADMINISTRATOR (ID, NAME, EMAIL, EMAIL_NORMALIZED, ACTIVE,"
                         + " PASSWORD_HASH, CREATED_AT, UPDATED_AT)"
-                        + " VALUES (:id, 'Administrador', :email, :email, TRUE, :hash, :now, :now)")
+                        + " VALUES (:id, 'Administrador', :email, :email, 1, :hash, :now, :now)")
                 .with("id", NEXT.incrementAndGet()).with("email", email)
                 .with("hash", passwordEncoder.encode(ADMINISTRATOR_PASSWORD))
                 .with("now", OffsetDateTime.now()).run();

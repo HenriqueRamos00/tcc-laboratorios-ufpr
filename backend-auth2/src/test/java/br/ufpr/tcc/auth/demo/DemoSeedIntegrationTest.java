@@ -92,8 +92,8 @@ class DemoSeedIntegrationTest extends OracleIntegrationTestBase {
                 + " WHERE EMAIL = 'client1@lactec.com'").with("hash", changedHash).run();
         database.statement("DELETE FROM CLIENT_ACCOUNT_COMPANY WHERE CLIENT_ACCOUNT_ID IN"
                 + " (SELECT ID FROM CLIENT_ACCOUNT WHERE EMAIL = 'client1@lactec.com')").run();
-        database.statement("UPDATE ADMINISTRATOR SET ACTIVE = FALSE WHERE EMAIL = 'lactec@lactec.com'").run();
-        database.statement("UPDATE APPLICATION SET ACTIVE = FALSE WHERE CODE = 'portal-web'").run();
+        database.statement("UPDATE ADMINISTRATOR SET ACTIVE = 0 WHERE EMAIL = 'lactec@lactec.com'").run();
+        database.statement("UPDATE APPLICATION SET ACTIVE = 0 WHERE CODE = 'portal-web'").run();
 
         seed();
 
@@ -103,9 +103,9 @@ class DemoSeedIntegrationTest extends OracleIntegrationTestBase {
         assertThat(database.statement("SELECT COUNT(*) FROM CLIENT_ACCOUNT_COMPANY WHERE CLIENT_ACCOUNT_ID IN"
                 + " (SELECT ID FROM CLIENT_ACCOUNT WHERE EMAIL = 'client1@lactec.com')").count()).isZero();
         assertThat(database.statement("SELECT COUNT(*) FROM ADMINISTRATOR"
-                + " WHERE EMAIL = 'lactec@lactec.com' AND ACTIVE = FALSE").count()).isEqualTo(1);
+                + " WHERE EMAIL = 'lactec@lactec.com' AND ACTIVE = 0").count()).isEqualTo(1);
         assertThat(database.statement("SELECT COUNT(*) FROM APPLICATION WHERE CODE = 'portal-web'"
-                + " AND ACTIVE = FALSE").count()).isEqualTo(1);
+                + " AND ACTIVE = 0").count()).isEqualTo(1);
         assertThat(database.statement("SELECT COUNT(*) FROM CLIENT_ACCOUNT WHERE EMAIL IN"
                 + " ('client1@lactec.com', 'client2@lactec.com')").count()).isEqualTo(2);
     }

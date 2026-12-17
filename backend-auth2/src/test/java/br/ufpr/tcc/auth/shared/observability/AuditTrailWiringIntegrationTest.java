@@ -76,7 +76,7 @@ class AuditTrailWiringIntegrationTest extends OracleIntegrationTestBase {
         database.statement("INSERT INTO ADMINISTRATOR (ID, NAME, EMAIL, EMAIL_NORMALIZED, ACTIVE,"
                         + " PASSWORD_HASH, CREATED_AT, UPDATED_AT)"
                         + " VALUES (:id, 'Administrador da auditoria', :email, LOWER(:email),"
-                        + " TRUE, :hash, :now, :now)")
+                        + " 1, :hash, :now, :now)")
                 .with("id", administratorId).with("email", administratorEmail)
                 .with("hash", passwordEncoder.encode(ADMINISTRATOR_PASSWORD))
                 .with("now", OffsetDateTime.now()).run();
@@ -91,7 +91,7 @@ class AuditTrailWiringIntegrationTest extends OracleIntegrationTestBase {
         long application = NEXT.incrementAndGet();
         applicationId = Long.toString(application);
         database.statement("INSERT INTO APPLICATION (ID, CODE, NAME, ACTIVE, CREATED_AT, UPDATED_AT)"
-                        + " VALUES (:id, :code, :code, TRUE, :now, :now)")
+                        + " VALUES (:id, :code, :code, 1, :now, :now)")
                 .with("id", application).with("code", "auditoria-" + application)
                 .with("now", OffsetDateTime.now()).run();
         ServiceToken token = ServiceToken.generate();

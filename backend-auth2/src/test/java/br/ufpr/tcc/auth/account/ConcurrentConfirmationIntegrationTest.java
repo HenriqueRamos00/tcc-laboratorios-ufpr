@@ -52,7 +52,7 @@ class ConcurrentConfirmationIntegrationTest extends OracleIntegrationTestBase {
     void twoSimultaneousConfirmationsOfTheSameLinkLeaveOnlyOneWinner() throws Exception {
         long applicationId = NEXT_ID.incrementAndGet();
         database.statement("INSERT INTO APPLICATION (ID, CODE, NAME, ACTIVE, CREATED_AT, UPDATED_AT)"
-                        + " VALUES (:id, :code, :code, TRUE, :now, :now)")
+                        + " VALUES (:id, :code, :code, 1, :now, :now)")
                 .with("id", applicationId).with("code", "corrida-" + applicationId)
                 .with("now", OffsetDateTime.now()).run();
         String email = "pessoa" + NEXT_ID.incrementAndGet() + "@exemplo.com";
