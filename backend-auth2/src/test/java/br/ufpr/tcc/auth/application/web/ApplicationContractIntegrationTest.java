@@ -56,7 +56,7 @@ class ApplicationContractIntegrationTest extends OracleIntegrationTestBase {
         String email = "cadastro." + identifier + "@lactec.exemplo";
         database.statement("INSERT INTO ADMINISTRATOR (ID, NAME, EMAIL, EMAIL_NORMALIZED, ACTIVE,"
                         + " PASSWORD_HASH, CREATED_AT, UPDATED_AT)"
-                        + " VALUES (:id, 'Administrador', :email, LOWER(:email), TRUE, :hash,"
+                        + " VALUES (:id, 'Administrador', :email, LOWER(:email), 1, :hash,"
                         + " :now, :now)")
                 .with("id", identifier).with("email", email)
                 .with("hash", passwordEncoder.encode(ADMINISTRATOR_PASSWORD))

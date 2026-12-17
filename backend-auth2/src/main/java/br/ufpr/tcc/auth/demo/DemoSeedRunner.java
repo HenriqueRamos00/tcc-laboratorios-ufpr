@@ -56,7 +56,7 @@ public class DemoSeedRunner implements ApplicationRunner {
                     long id = nextId();
                     query("""
                             INSERT INTO APPLICATION (ID, CODE, NAME, ACTIVE, CREATED_AT, UPDATED_AT)
-                            VALUES (:id, 'portal-web', 'Portal Web', TRUE, :now, :now)
+                            VALUES (:id, 'portal-web', 'Portal Web', 1, :now, :now)
                             """, "id", id, "now", OffsetDateTime.now()).executeUpdate();
                     return id;
                 });
@@ -90,7 +90,7 @@ public class DemoSeedRunner implements ApplicationRunner {
         query("""
                 INSERT INTO ADMINISTRATOR (ID, NAME, EMAIL, EMAIL_NORMALIZED, PASSWORD_HASH,
                                            ACTIVE, CREATED_AT, UPDATED_AT)
-                VALUES (:id, 'Administrador Lactec', :email, LOWER(:email), :hash, TRUE, :now, :now)
+                VALUES (:id, 'Administrador Lactec', :email, LOWER(:email), :hash, 1, :now, :now)
                 """, "id", nextId(), "email", email, "hash", passwords.encode(adminPassword),
                 "now", OffsetDateTime.now()).executeUpdate();
     }

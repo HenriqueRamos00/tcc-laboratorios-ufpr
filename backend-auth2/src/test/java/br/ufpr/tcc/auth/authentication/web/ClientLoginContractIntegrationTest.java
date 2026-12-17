@@ -54,7 +54,7 @@ class ClientLoginContractIntegrationTest extends OracleIntegrationTestBase {
     private Registered registerApplicationWithAccount(String code, boolean confirmed, boolean active) {
         long applicationId = NEXT_ID.incrementAndGet();
         database.statement("INSERT INTO APPLICATION (ID, CODE, NAME, ACTIVE, CREATED_AT, UPDATED_AT)"
-                        + " VALUES (:id, :code, :code, TRUE, :now, :now)")
+                        + " VALUES (:id, :code, :code, 1, :now, :now)")
                 .with("id", applicationId).with("code", code)
                 .with("now", OffsetDateTime.now()).run();
         ServiceToken token = ServiceToken.generate();

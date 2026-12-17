@@ -112,14 +112,14 @@ class ConcurrentAdministratorDeactivationIntegrationTest extends OracleIntegrati
     private void insert(long id, String email, String passwordHash) {
         database.statement("INSERT INTO ADMINISTRATOR (ID, NAME, EMAIL, EMAIL_NORMALIZED, ACTIVE,"
                         + " PASSWORD_HASH, CREATED_AT, UPDATED_AT)"
-                        + " VALUES (:id, 'Administrador da corrida', :email, :email, TRUE, :hash,"
+                        + " VALUES (:id, 'Administrador da corrida', :email, :email, 1, :hash,"
                         + " :now, :now)")
                 .with("id", id).with("email", email).with("hash", passwordHash)
                 .with("now", OffsetDateTime.now()).run();
     }
 
     private long activeAdministrators() {
-        return database.statement("SELECT COUNT(*) FROM ADMINISTRATOR WHERE ACTIVE = TRUE")
+        return database.statement("SELECT COUNT(*) FROM ADMINISTRATOR WHERE ACTIVE = 1")
                 .count();
     }
 }

@@ -44,7 +44,7 @@ class ConcurrentAccountRegistrationIntegrationTest extends OracleIntegrationTest
         long applicationId = NEXT.incrementAndGet();
         String code = "corrida-cadastro-" + applicationId;
         database.statement("INSERT INTO APPLICATION (ID, CODE, NAME, ACTIVE, CREATED_AT, UPDATED_AT)"
-                        + " VALUES (:id, :code, :code, TRUE, :now, :now)")
+                        + " VALUES (:id, :code, :code, 1, :now, :now)")
                 .with("id", applicationId).with("code", code)
                 .with("now", OffsetDateTime.now()).run();
         String email = "corrida" + NEXT.incrementAndGet() + "@exemplo.com";

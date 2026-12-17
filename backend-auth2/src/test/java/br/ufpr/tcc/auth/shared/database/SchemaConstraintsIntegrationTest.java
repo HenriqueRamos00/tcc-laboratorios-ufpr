@@ -36,7 +36,7 @@ class SchemaConstraintsIntegrationTest extends OracleIntegrationTestBase {
     private void insertApplication(long id, String code) {
         database.statement("INSERT INTO " + SCHEMA_PREFIX + "APPLICATION"
                         + " (ID, CODE, NAME, ACTIVE, CREATED_AT, UPDATED_AT)"
-                        + " VALUES (:id, :code, :name, TRUE, :now, :now)")
+                        + " VALUES (:id, :code, :name, 1, :now, :now)")
                 .with("id", id).with("code", code).with("name", "Aplicacao " + code)
                 .with("now", OffsetDateTime.now()).run();
     }

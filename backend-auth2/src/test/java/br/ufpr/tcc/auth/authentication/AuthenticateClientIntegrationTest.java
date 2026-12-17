@@ -55,7 +55,7 @@ class AuthenticateClientIntegrationTest extends OracleIntegrationTestBase {
     private ApplicationCaller application(String code) {
         long id = NEXT_ID.incrementAndGet();
         database.statement("INSERT INTO APPLICATION (ID, CODE, NAME, ACTIVE, CREATED_AT, UPDATED_AT)"
-                        + " VALUES (:id, :code, :name, TRUE, :now, :now)")
+                        + " VALUES (:id, :code, :name, 1, :now, :now)")
                 .with("id", id).with("code", code).with("name", code)
                 .with("now", OffsetDateTime.now()).run();
         return new ApplicationCaller(id, code);

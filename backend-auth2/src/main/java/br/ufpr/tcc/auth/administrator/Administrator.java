@@ -2,6 +2,7 @@ package br.ufpr.tcc.auth.administrator;
 
 import br.ufpr.tcc.auth.shared.identifier.Tsid;
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
@@ -12,6 +13,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.experimental.Accessors;
 import org.hibernate.annotations.ColumnTransformer;
+import org.hibernate.type.NumericBooleanConverter;
 
 /**
  * Administrador do servico. Ele atravessa aplicacoes, entao nao tem vinculo com nenhuma e
@@ -58,6 +60,7 @@ class Administrator {
     private String passwordHash;
 
     @Column(name = "ACTIVE")
+    @Convert(converter = NumericBooleanConverter.class)
     @Getter(AccessLevel.PACKAGE)
     private boolean active;
 

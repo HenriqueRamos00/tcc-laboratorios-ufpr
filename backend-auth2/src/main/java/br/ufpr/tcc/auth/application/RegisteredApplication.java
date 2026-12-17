@@ -2,6 +2,7 @@ package br.ufpr.tcc.auth.application;
 
 import br.ufpr.tcc.auth.shared.identifier.Tsid;
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
@@ -11,6 +12,7 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.experimental.Accessors;
+import org.hibernate.type.NumericBooleanConverter;
 
 /**
  * Aplicacao do Lactec registrada para consumir este servico. O contrato publico chama isto
@@ -42,6 +44,7 @@ class RegisteredApplication {
     private String name;
 
     @Column(name = "ACTIVE")
+    @Convert(converter = NumericBooleanConverter.class)
     private boolean active;
 
     @Column(name = "CREATED_AT")

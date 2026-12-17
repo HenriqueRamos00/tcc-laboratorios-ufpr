@@ -7,7 +7,7 @@ x-demo-sql-password: &demo-sql-password ${SQLSERVER_SA_PASSWORD:-LactecDemo2026!
 x-demo-schema-password: &demo-schema-password ${AUTH_SCHEMA_OWNER_PASSWORD:-AuthOwner!9mR4tL7wQ2nK}
 x-demo-app-password: &demo-app-password ${AUTH_DATASOURCE_PASSWORD:-AuthApp!3pV8sN6xH5rT}
 x-auth-context: &auth-context
-  SPRING_DATASOURCE_URL: jdbc:oracle:thin:@//oracle:1521/FREEPDB1
+  SPRING_DATASOURCE_URL: jdbc:oracle:thin:@//oracle:1521/XEPDB1
   AUTH_SCHEMA: AUTH_OWNER
   SPRING_MAIL_HOST: ${AUTH_MAIL_HOST:-mailpit}
   SPRING_MAIL_PORT: ${AUTH_MAIL_PORT:-1025}
@@ -23,10 +23,10 @@ x-auth-context: &auth-context
 services:
   oracle:
     restart: unless-stopped
-    image: gvenzl/oracle-free:slim-faststart
+    image: gvenzl/oracle-xe:21-slim-faststart
     environment:
       ORACLE_PASSWORD: ${AUTH_ORACLE_PASSWORD:-OracleDemo!7qN2vK9mR4sT}
-      ORACLE_PDB: FREEPDB1
+      ORACLE_PDB: XEPDB1
       AUTH_SCHEMA_OWNER_USERNAME: auth_owner
       AUTH_SCHEMA_OWNER_PASSWORD: *demo-schema-password
       AUTH_APPLICATION_USERNAME: auth_app

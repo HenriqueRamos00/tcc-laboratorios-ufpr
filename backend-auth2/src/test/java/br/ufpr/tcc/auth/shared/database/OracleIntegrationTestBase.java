@@ -15,7 +15,7 @@ import org.springframework.boot.testcontainers.service.connection.ServiceConnect
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.testcontainers.oracle.OracleContainer;
+import org.testcontainers.containers.OracleContainer;
 import org.testcontainers.utility.DockerImageName;
 
 /**
@@ -47,7 +47,7 @@ public abstract class OracleIntegrationTestBase {
 
     @ServiceConnection(type = JdbcConnectionDetails.class)
     static final OracleContainer ORACLE =
-            new OracleContainer(DockerImageName.parse("gvenzl/oracle-free:slim-faststart"))
+            new OracleContainer(DockerImageName.parse("gvenzl/oracle-xe:21-slim-faststart"))
                     .withUsername(APPLICATION_USERNAME)
                     .withPassword(CONTAINER_PASSWORD)
                     .withStartupTimeout(Duration.ofMinutes(5));

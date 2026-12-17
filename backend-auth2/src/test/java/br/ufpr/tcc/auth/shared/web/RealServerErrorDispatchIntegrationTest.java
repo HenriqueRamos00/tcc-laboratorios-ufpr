@@ -120,7 +120,7 @@ class RealServerErrorDispatchIntegrationTest extends OracleIntegrationTestBase {
         long applicationId = NEXT.incrementAndGet();
         String code = "despacho-" + applicationId;
         database.statement("INSERT INTO APPLICATION (ID, CODE, NAME, ACTIVE, CREATED_AT, UPDATED_AT)"
-                        + " VALUES (:id, :code, :code, TRUE, :now, :now)")
+                        + " VALUES (:id, :code, :code, 1, :now, :now)")
                 .with("id", applicationId).with("code", code)
                 .with("now", OffsetDateTime.now()).run();
         ServiceToken token = ServiceToken.generate();
@@ -295,7 +295,7 @@ class RealServerErrorDispatchIntegrationTest extends OracleIntegrationTestBase {
         String email = "despacho." + administratorId + "@lactec.exemplo";
         database.statement("INSERT INTO ADMINISTRATOR (ID, NAME, EMAIL, EMAIL_NORMALIZED, ACTIVE,"
                         + " PASSWORD_HASH, CREATED_AT, UPDATED_AT)"
-                        + " VALUES (:id, 'Administrador do despacho', :email, :email, TRUE,"
+                        + " VALUES (:id, 'Administrador do despacho', :email, :email, 1,"
                         + " :hash, :now, :now)")
                 .with("id", administratorId).with("email", email)
                 .with("hash", passwordEncoder.encode(ADMINISTRATOR_PASSWORD))

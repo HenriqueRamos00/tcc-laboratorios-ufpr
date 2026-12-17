@@ -30,11 +30,11 @@ x-contexto-da-aplicacao: &contexto-da-aplicacao
 
 services:
   oracle:
-    image: container-registry.oracle.com/database/free:23.26.1.0
+    image: container-registry.oracle.com/database/express:21.3.0-xe
     profiles: ["oracle-local"]
     environment:
       ORACLE_PWD: ${ORACLE_PASSWORD:-}
-      ORACLE_PDB: FREEPDB1
+      ORACLE_PDB: XEPDB1
       AUTH_SCHEMA_OWNER_USERNAME: ${AUTH_SCHEMA_OWNER_USERNAME:?defina AUTH_SCHEMA_OWNER_USERNAME no .env}
       AUTH_SCHEMA_OWNER_PASSWORD: ${AUTH_SCHEMA_OWNER_PASSWORD:?defina AUTH_SCHEMA_OWNER_PASSWORD no .env}
       AUTH_APPLICATION_USERNAME: ${AUTH_DATASOURCE_USERNAME:?defina AUTH_DATASOURCE_USERNAME no .env}

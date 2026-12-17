@@ -64,7 +64,7 @@ class AccountCompanyLinkContractIntegrationTest extends OracleIntegrationTestBas
         long id = NEXT.incrementAndGet();
         String code = "vinculo-" + id;
         database.statement("INSERT INTO APPLICATION (ID, CODE, NAME, ACTIVE, CREATED_AT, UPDATED_AT)"
-                        + " VALUES (:id, :code, :code, TRUE, :now, :now)")
+                        + " VALUES (:id, :code, :code, 1, :now, :now)")
                 .with("id", id).with("code", code).with("now", OffsetDateTime.now()).run();
         ServiceToken token = ServiceToken.generate();
         database.statement("INSERT INTO APPLICATION_TOKEN (ID, APPLICATION_ID, NAME, TOKEN_DIGEST,"
@@ -304,7 +304,7 @@ class AccountCompanyLinkContractIntegrationTest extends OracleIntegrationTestBas
         Company company = createCompany();
         long otherApplication = NEXT.incrementAndGet();
         database.statement("INSERT INTO APPLICATION (ID, CODE, NAME, ACTIVE, CREATED_AT, UPDATED_AT)"
-                        + " VALUES (:id, :code, :code, TRUE, :now, :now)")
+                        + " VALUES (:id, :code, :code, 1, :now, :now)")
                 .with("id", otherApplication).with("code", "vinculo-outra-" + otherApplication)
                 .with("now", OffsetDateTime.now()).run();
 

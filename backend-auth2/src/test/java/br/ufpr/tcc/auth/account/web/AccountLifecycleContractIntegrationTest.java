@@ -59,7 +59,7 @@ class AccountLifecycleContractIntegrationTest extends OracleIntegrationTestBase 
         long id = NEXT_ID.incrementAndGet();
         String code = "ciclo-" + id;
         database.statement("INSERT INTO APPLICATION (ID, CODE, NAME, ACTIVE, CREATED_AT, UPDATED_AT)"
-                        + " VALUES (:id, :code, :code, TRUE, :now, :now)")
+                        + " VALUES (:id, :code, :code, 1, :now, :now)")
                 .with("id", id).with("code", code).with("now", OffsetDateTime.now()).run();
         ServiceToken token = ServiceToken.generate();
         database.statement("INSERT INTO APPLICATION_TOKEN (ID, APPLICATION_ID, NAME, TOKEN_DIGEST,"
@@ -332,7 +332,7 @@ class AccountLifecycleContractIntegrationTest extends OracleIntegrationTestBase 
     @Test
     @DisplayName("cadastro em aplicacao desativada responde conflito")
     void registrationIntoADeactivatedApplicationAnswersAsConflict() throws Exception {
-        database.statement("UPDATE APPLICATION SET ACTIVE = FALSE WHERE ID = :id")
+        database.statement("UPDATE APPLICATION SET ACTIVE = 0 WHERE ID = :id")
                 .with("id", Long.parseLong(applicationId)).run();
 
         assertThat(createAccount(uniqueEmail()).getResponse().getStatus()).isEqualTo(409);
